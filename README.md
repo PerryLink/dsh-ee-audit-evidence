@@ -1,6 +1,6 @@
 # DSH / dsh-ee 企业审计证据 MVP：等保三级 × ISO 27001 × SOC 2 + LTS 策略
 
-> **发布状态（2026-12-15）**：GitHub https://github.com/PerryLink/dsh-ee-audit-evidence · npm https://www.npmjs.com/package/dsh-ee-audit-evidence（0.1.0）。本文中“未发布/未 push”是 MVP 定稿时的历史表述；发布后状态以本行为准。
+> **发布状态（2026-12-15）**：GitHub https://github.com/PerryLink/dsh-ee-audit-evidence 已发布（tag v0.1.0）；npm https://www.npmjs.com/package/dsh-ee-audit-evidence 尚未发布（首版 bootstrap 需要有效 npm token 或网页手动发布；OIDC 需包已存在）。本文中“未发布/未 push”是 MVP 定稿时的历史表述。
 
 
 > 2026-12-15｜基线：DSH `dsh-v0.3.0-rc.2` + dsh-ee `origin/main`（2026-11-12 文档核对点 `20aafbb`）
