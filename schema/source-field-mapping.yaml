@@ -1,0 +1,328 @@
+# 审计证据包字段 ↔ dsh-ee audit_logs / DSH approval/session 事件映射
+#
+# 对应 schema: schema/audit-evidence-pack.schema.json (v0.1.0)
+# 事实来源（2026-12-14 取数）：
+#   - dsh-ee: server/internal/store/audit.go（AuditLog 字段/查询）、server/internal/api/audit.go
+#     （动作清单、GET /api/admin/audit 参数、审计写失败只记日志）、docs/architecture.md §6、
+#     docs/operations.md §7/§12、server/internal/api/local_ext.go（local.call 与弱保证）。
+#   - DSH v0.3.0-rc.2: docs/subsystems/approval.md、packages/interaction/user-approval/README.md、
+#     docs/subsystems/session.md、docs/subsystems/persistence.md、docs/subsystems/sandbox.md。
+#
+# 约定：`target` 中用 `event.<field>` 与 `source.<field>` 标注落点；校验器会验证这些字段
+# 在 schema 的 event/source 定义中存在。`coverage: derived|missing` 表示源端无对应字段，
+# 由采集器/组织策略补齐，必须在 limitations 中披露。
+schemaVersion: "0.1.0"
+updated: "2026-12-15"
+targetSchema: "schema/audit-evidence-pack.schema.json"
+description: "How normalized evidence events are derived from dsh-ee audit_logs and DSH host approval/session events, and which fields are collector- or org-supplied."
+eeAuditLogs:
+  source: "dsh-ee audit_logs 表（store.AuditLog）与只读查询 GET /api/admin/audit"
+  docRefs: ["ee-audit-store", "ee-audit-api", "ee-arch", "ee-ops", "ee-local-ext", "ee-routes"]
+  api:
+    method: "GET"
+    path: "/api/admin/audit"
+    permission: "audit.view"
+    queryParams: ["before", "limit", "action", "actor", "via", "q", "since", "until"]
+    pagination: "按 id 倒序；limit 最大 200；下一页把上一页最后一条的 id 作为 before；since/until 为 RFC 3339（UTC 解析）；响应 {logs:[...]}，无总数字段。"
+    caveats:
+      - "审计写入失败只写进程 Warn 日志、不影响业务请求；因此 audit_logs 可能不完整，需监控「写审计日志失败」并保留 DB/备份补偿。"
+      - "写入时 actor_name/target/ip/client 有字符截断（64/255/64/128 runes），超长内容不保留。"
+      - "actor_display_name / actor_department 来自查询时联表 users，属当前值而非事件时点快照。"
+      - "审计查询本身不写审计（无「谁查看了审计」记录）。"
+  fields:
+    - sourceField: "id"
+      type: "int64"
+      target: "event.eventId, source.recordId"
+      coverage: "derived"
+      rule: "source.recordId=String(id)；eventId 取 `ev_ee_audit_<id>`（示例 ev_ee_audit_10231），保证跨导出稳定且满足 schema pattern。"
+    - sourceField: "created_at"
+      type: "timestamp"
+      target: "event.occurredAt, event.recordedAt"
+      coverage: "present"
+      rule: "occurredAt=created_at 归一化为 UTC RFC 3339；recordedAt=采集器落盘时间（若同次导出可与 occurredAt 相同）。"
+    - sourceField: "actor_id"
+      type: "int64 nullable"
+      target: "event.principal.id"
+      coverage: "present"
+      rule: "actor_id 非空 → principal.id=`user:<actor_id>`、principal.type=user；为空（如 system/cli 匿名）→ 依据 via 设为 system/service 并保留 recordId 关联。"
+    - sourceField: "actor_name"
+      type: "string"
+      target: "event.principal.username"
+      coverage: "present"
+      rule: "直接映射为 username；为空时留空，不臆造。"
+    - sourceField: "actor_display_name"
+      type: "string (query-time join)"
+      target: "event.principal.displayName"
+      coverage: "derived"
+      rule: "查询联表值，仅作展示；需在方法学中说明其为当前显示名而非事件时点值。"
+    - sourceField: "actor_department"
+      type: "string (query-time join)"
+      target: "event.principal.department"
+      coverage: "derived"
+      rule: "同上，当前部门快照，用于归属核对。"
+    - sourceField: "action"
+      type: "string"
+      target: "event.action.verb, event.action.category"
+      coverage: "present"
+      rule: "verb=action 原值（如 auth.login、review.approve、local.call）；category 按 actionCategories 前缀表映射，未命中归 other。"
+    - sourceField: "target"
+      type: "string"
+      target: "event.resource.id, event.resource.type"
+      coverage: "derived"
+      rule: "resource.id=target（超长/敏感目标按脱敏规则处理）；resource.type 由 action 前缀推导；local.call 的 target 形如 `local:<extension>`，同时拆出 tool.extension 与 tool.name。"
+    - sourceField: "detail"
+      type: "JSON object nullable"
+      target: "event.parameters.values, event.tool.name, event.result, event.parameters.summary"
+      coverage: "present"
+      rule: "仅保留 allowlist 字段（tool、ok、duration_ms、code、version、harness、reported、package、role 等）；不得包含密钥/令牌/密码/完整参数；via=agent 时 detail.tool → tool.name 并把 principal.client 保留到 principal.client；local.call 的 detail={version,tool,ok,duration_ms,reported,code,harness}。"
+    - sourceField: "ip"
+      type: "string"
+      target: "event.principal.sourceIp"
+      coverage: "present"
+      rule: "直连对端为回环/内网时取 X-Forwarded-For 最后一跳；反代配置错误时可能为代理 IP —— 必须在 limitations 披露。可按保留/脱敏策略做 IP 截断或哈希。"
+    - sourceField: "via"
+      type: "string (user|token|agent|system|cli)"
+      target: "event.principal.type, event.principal.authMethod, event.tool.name"
+      coverage: "present"
+      rule: "via=user→principal.type=user；token→user/service + authMethod=token；agent→principal.type=agent（detail.tool 填 tool.name）；system→system；cli→service + authMethod=cli（如 admin.recover）。"
+    - sourceField: "token_id"
+      type: "int64 nullable"
+      target: "event.principal.tokenId"
+      coverage: "present"
+      rule: "仅记录令牌 ID，不记录令牌明文/哈希；为空则省略。"
+    - sourceField: "client"
+      type: "string"
+      target: "event.principal.client"
+      coverage: "present"
+      rule: "记录 X-DshEE-Client 或 Agent 工具名；可被客户端伪造，不能单独作为强归属证据。"
+    - sourceField: "outcome (不存在)"
+      type: "n/a"
+      target: "event.result.status"
+      coverage: "derived"
+      rule: "audit_logs 无成功/失败列：按 action 命名（auth.login_failed→failure；*_failed/deny/reject→failure/denied）与 detail.ok（local.call 的 ok）推导；无法判定时用 unknown，禁止默认填 success。"
+  gaps:
+    - "无独立 success/outcome 列（需推导，见上）。"
+    - "无 request_id / trace_id，无法把一次业务请求的多个动作串成因果链。"
+    - "无源端哈希链、HMAC、WORM 或外部锚定；完整性由本证据包在导出时计算，仅证明导出后未改。"
+    - "无保留期字段；保留策略由组织在 schema.retention 填写并在外部存储执行。"
+    - "无审批/双人批准的结构化 outcome 列（审批动作以 action 名与 detail 表达）。"
+    - "审计写入失败仅记日志，可能漏记；local.call 为弱保证（本机进程可不报）。"
+dshApprovalEvents:
+  source: "DSH 会话日志中的 approval/asked 与 approval/decided（log-only 审计事件对，按 ApprovalRequestId 配对）"
+  docRefs: ["dsh-approval", "dsh-approval-limits", "dsh-session", "dsh-persistence", "dsh-export"]
+  eventShape:
+    asked: "SessionEvent { type: 'approval/asked', seq, time, data: { id, toolName, callId?, reason? } }"
+    decided: "SessionEvent { type: 'approval/decided', seq, time, data: { id, outcome: 'allowed-once'|'rejected'|'cancelled'|'unavailable' } }"
+    policy: "会话策略由会话日志中最后一个 approval/policy 事件决定，缺省回落到服务配置（ask/never）。"
+  fields:
+    - sourceField: "event.type"
+      type: "string"
+      target: "event.action.category, event.action.verb"
+      coverage: "present"
+      rule: "approval/asked → category=approval、verb=approval.requested；approval/decided → category=approval、verb=approval.decided。"
+    - sourceField: "event.seq"
+      type: "number (monotonic within session)"
+      target: "source.sourceSeq, source.recordId, event.eventId"
+      coverage: "present"
+      rule: "source.sourceSeq=seq；source.recordId=`<sessionId>#seq:<seq>`；eventId=`ev_dsh_<normalized sessionId>_<seq>`（小写字母数字下划线）。"
+    - sourceField: "event.time"
+      type: "epoch ms"
+      target: "event.occurredAt, event.recordedAt"
+      coverage: "present"
+      rule: "occurredAt=time 转 UTC RFC 3339；recordedAt=采集落盘时间。"
+    - sourceField: "data.id"
+      type: "ApprovalRequestId"
+      target: "event.approval.approvalId"
+      coverage: "present"
+      rule: "同一 approvalId 的 asked/decided 必须成对；校验器抽样检查配对。"
+    - sourceField: "data.toolName"
+      type: "string"
+      target: "event.tool.name"
+      coverage: "present"
+      rule: "直接映射；callId 缺失时标注无法关联精确调用。"
+    - sourceField: "data.callId"
+      type: "ToolCallId optional"
+      target: "event.tool.callId"
+      coverage: "present"
+      rule: "用于与工具调用/结果事件关联；DSH 明确 request 不携带工具参数。"
+    - sourceField: "data.reason"
+      type: "string optional"
+      target: "event.approval.reason, event.parameters.summary"
+      coverage: "present"
+      rule: "reason 属审计文本，可能含业务敏感信息；按脱敏配置截断/摘要，原文可仅留哈希。"
+    - sourceField: "data.outcome"
+      type: "enum"
+      target: "event.approval.decision, event.result.status"
+      coverage: "present"
+      rule: "decided：allowed-once/rejected/cancelled/unavailable 原样映射；asked：decision=pending、result.status=unknown，等待配对事件补齐。"
+    - sourceField: "sessionId（日志上下文）"
+      type: "string"
+      target: "event.principal.sessionId"
+      coverage: "derived"
+      rule: "来自会话日志路径/导出元数据；principal 用户/Agent 身份由采集器结合会话头/owner 信息提供。"
+    - sourceField: "approval policy（最后一个 approval/policy 事件或服务配置）"
+      type: "ask|never"
+      target: "event.approval.policy, event.tool.approvalPolicy"
+      coverage: "derived"
+      rule: "采集器回放会话日志求有效策略；找不到时填 unknown 并在 limitations 说明。"
+    - sourceField: "sandboxMode（工具调用解析结果）"
+      type: "read-only|workspace-write|danger-full-access"
+      target: "event.tool.sandboxMode"
+      coverage: "derived"
+      rule: "从工具调用/会话上下文解析；approval 事件本身不含沙箱模式。"
+  gaps:
+    - "approval/asked 与 approval/decided 为 log-only 事件，不进入模型上下文；承载于各会话日志，无组织级集中存储/导出/保留。"
+    - "请求不携带工具参数；参数必须按 callId 关联工具调用事件（可能不在同一次导出）。"
+    - "仅 open turn 内有效；只有 allowed-once，无 allow-always/授权存储/撤销；pending 审批为进程内状态，重启不恢复。"
+    - "无内置 answerer 时 fail closed（unavailable）；ACP 机器决策为一等公民，需在 evidence 中标注 decidedBy。"
+    - "跨回合/持久审批为 deferred（未实现），不能作为已实现控制宣称。"
+dshSessionToolEvents:
+  source: "DSH 会话日志中的工具调用与 tool/result 事件（用于补全参数与结果）"
+  docRefs: ["dsh-session", "dsh-persistence", "dsh-sandbox", "dsh-export"]
+  fields:
+    - sourceField: "工具调用事件（callId + toolName + 参数）"
+      type: "session event"
+      target: "event.tool.name, event.tool.callId, event.parameters.sha256, event.parameters.summary"
+      coverage: "present"
+      rule: "参数只在脱敏后以 allowlist/summary 呈现，或仅保留 canonical argv 的 sha256；原始参数按取证授权单独留存（restricted）。"
+    - sourceField: "tool/result 事件"
+      type: "session event"
+      target: "event.result.status, event.result.durationMs, event.action.verb"
+      coverage: "present"
+      rule: "verb=tool.execute；结果错误 → failure/denied（结合审批）；耗时由 call/result 时间差或事件字段推导。"
+    - sourceField: "对应 approval/asked + approval/decided"
+      type: "session event pair"
+      target: "event.approval.*"
+      coverage: "present"
+      rule: "按 callId/时间邻近关联；审批拒绝时 result 标 denied/cancelled，不得标 success。"
+  gaps:
+    - "不同工具的参数结构不同；需按工具清单维护 allowlist 与提取器，版本升级后回归。"
+    - "会话日志在端侧主机，可能被本地管理员修改；导出时应记录文件 sha256 并尽快固化。"
+    - "导出 ZIP 面向单会话，不含组织级集中视图；/api/session.export 需认证，采集需授权。"
+collectorSuppliedFields:
+  description: "以下 schema 字段不由源记录提供，由采集器/组织策略生成，必须在方法学与 limitations 中披露。"
+  fields:
+    - target: "event.integrity.*, integrity.chain.*, integrity.signature.*"
+      supplier: "collector"
+      rule: "按 docs/evidence-methodology.md 的 canonical JSON + SHA-256 链 + Ed25519 签名生成；可用 node scripts/verify-pack.mjs 离线校验。"
+    - target: "event.retention.*, retention.*"
+      supplier: "org policy"
+      rule: "retentionDays ≥ 180（《网络安全法》第二十三条（三）对相关网络日志的下限；证据包可按 3 年），retainUntil 由期间结束 + retentionDays 计算；legalHold 由法务/合规决定。"
+    - target: "event.source.*, event.recordedAt, generator.*, organization.*, scope.*, classification, export.*"
+      supplier: "collector"
+      rule: "由采集清单与导出配置填写；不得把客户原始数据写入仓库示例。"
+    - target: "controlCoverage.*"
+      supplier: "analyst"
+      rule: "controlId 必须存在于 mapping/control-mapping.yaml 对应框架；事件与控制的关联需可复核。"
+    - target: "limitations"
+      supplier: "analyst"
+      rule: "强制披露：非认证；合成或脱敏数据；导出时链不证明源端真实；无 request ID；审计可能漏记；时钟依赖；审批参数关联限制。"
+actionCategories:
+  description: "dsh-ee action → 规范化 category；未命中前缀归 other，并在评估时人工复核。"
+  rules:
+    - prefix: "auth."
+      category: "authentication"
+      examples: ["auth.login", "auth.login_failed", "auth.password_change"]
+    - prefix: "user."
+      category: "identity_management"
+      examples: ["user.create", "user.update", "user.roles", "user.roles_mapping_dropped"]
+    - prefix: "role."
+      category: "identity_management"
+      examples: ["role.create", "role.update", "role.delete"]
+    - prefix: "permission."
+      category: "identity_management"
+      examples: ["permission.create", "permission.delete"]
+    - prefix: "ldap."
+      category: "identity_management"
+      examples: ["ldap.update", "ldap.sync"]
+    - prefix: "oidc."
+      category: "identity_management"
+      examples: ["oidc.update", "oidc.bind", "oidc.feishu_sync", "oidc.dingtalk_sync", "oidc.identity_link", "oidc.identity_unlink"]
+    - prefix: "token."
+      category: "identity_management"
+      examples: ["token.issue", "token.refresh", "token.refresh_reuse"]
+    - prefix: "npm_token."
+      category: "identity_management"
+      examples: ["npm_token.create", "npm_token.revoke"]
+    - prefix: "client."
+      category: "identity_management"
+      examples: ["client.create", "client.revoke"]
+    - prefix: "embed."
+      category: "identity_management"
+      examples: ["embed.session_create", "embed.revoke", "embed.deny"]
+    - prefix: "admin."
+      category: "admin_recovery"
+      examples: ["admin.recover"]
+    - prefix: "review."
+      category: "change_control"
+      examples: ["review.approve", "review.reject"]
+    - prefix: "access."
+      category: "change_control"
+      examples: ["access.request"]
+    - prefix: "package."
+      category: "plugin_distribution"
+      examples: ["package.publish", "package.status", "package.edit", "package.import_request"]
+    - prefix: "upstream."
+      category: "plugin_distribution"
+      examples: ["upstream.sync", "upstream.import", "upstream.export"]
+    - prefix: "asset."
+      category: "plugin_distribution"
+      examples: ["asset.create", "asset.version", "asset.edit", "asset.delete", "asset.scope_request"]
+    - prefix: "dsh_release."
+      category: "configuration"
+      examples: ["dsh_release.check", "dsh_release.import", "dsh_release.mirror", "dsh_release.recommend", "dsh_release.delete", "dsh_release.mirror_failed"]
+    - prefix: "provider."
+      category: "configuration"
+      examples: ["provider.create", "provider.update", "provider.delete"]
+    - prefix: "model."
+      category: "configuration"
+      examples: ["model.change"]
+    - prefix: "key."
+      category: "configuration"
+      examples: ["key.create", "key.revoke"]
+    - prefix: "settings."
+      category: "configuration"
+      examples: ["settings.update"]
+    - prefix: "brand."
+      category: "configuration"
+      examples: ["brand.update"]
+    - prefix: "menu."
+      category: "configuration"
+      examples: ["menu.change"]
+    - prefix: "connect."
+      category: "configuration"
+      examples: ["connect.publish"]
+    - prefix: "connection."
+      category: "data_access"
+      examples: ["connection.tool", "connection.request", "connection.credential_set", "connection.credential_delete", "connection.credential_revoke", "connection.ee_jwt_rotate", "connection.shared_credential_set", "connection.shared_credential_delete"]
+    - prefix: "data."
+      category: "data_access"
+      examples: ["data.upload", "data.drop", "data.dataset_create", "data.dataset_update", "data.dataset_delete"]
+    - prefix: "app_data."
+      category: "data_access"
+      examples: ["app_data.insert", "app_data.update", "app_data.delete", "app_data.export"]
+    - prefix: "app."
+      category: "data_export"
+      examples: ["app.export", "app.import"]
+    - prefix: "files."
+      category: "data_access"
+      examples: ["files.upload", "files.delete", "files.list"]
+    - prefix: "local."
+      category: "tool_execution"
+      examples: ["local.call"]
+  overrides:
+    - action: "app_data.export"
+      category: "data_export"
+      note: "导出动作单独归 data_export（前缀 app_data. 默认 data_access）。"
+    - action: "app.import"
+      category: "data_access"
+      note: "导入归 data_access；文件名含 export 才归 data_export。"
+    - action: "review.approve"
+      category: "change_control"
+      note: "动作本身是审批决定，但属于变更/发布控制；approval.required=true、decision=approved。"
+    - action: "review.reject"
+      category: "change_control"
+      note: "approval.required=true、decision=rejected。"
+    - action: "connection.tool"
+      category: "tool_execution"
+      note: "连接器工具调用可按需归 tool_execution；具体由评估组在 SoA 中固定口径。"

@@ -1,0 +1,52 @@
+{
+  "name": "dsh-ee-audit-evidence",
+  "version": "0.1.0",
+  "private": false,
+  "description": "Template MVP: DSH/dsh-ee audit evidence pack schema, 等保三级/ISO 27001/SOC 2 control mapping, LTS policy and validator. Synthetic data only; not a certification.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "validate": "node validate.mjs",
+    "validate:online": "node validate.mjs --online",
+    "verify": "node scripts/verify-pack.mjs examples/synthetic-evidence-pack.json",
+    "verify:export": "node scripts/verify-pack.mjs examples/synthetic-export/manifest.json",
+    "build:mapping": "node tools/build-mapping.mjs",
+    "check:mapping": "node tools/build-mapping.mjs --check",
+    "build:example": "node tools/build-example.mjs"
+  },
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/PerryLink/dsh-ee-audit-evidence.git"
+  },
+  "homepage": "https://github.com/PerryLink/dsh-ee-audit-evidence#readme",
+  "bugs": {
+    "url": "https://github.com/PerryLink/dsh-ee-audit-evidence/issues"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "audit",
+    "compliance",
+    "lts",
+    "enterprise"
+  ],
+  "files": [
+    "mapping",
+    "schema",
+    "examples",
+    "lts",
+    "docs",
+    "lib",
+    "scripts",
+    "tools",
+    "validate.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "bin": {
+    "dsh-ee-audit-validate": "validate.mjs"
+  }
+}

@@ -1,0 +1,1103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/schemas/dsh-audit-evidence-pack-0.1.0.schema.json",
+  "title": "DSH / dsh-ee Audit Evidence Pack v0.1",
+  "description": "TEMPLATE ONLY. Versioned envelope for an audit evidence pack exported from dsh-ee audit_logs and DSH host approval/session events. It records event identity, principal, time, action, tool, parameters (redacted by default), result, approval, source mapping, hash chain and signature, retention, and export format. It is not a certification, audit opinion, or proof that source records were authentic; the hash chain is computed at export time and only proves the pack has not changed since export. Field mapping to dsh-ee and DSH records is documented in schema/source-field-mapping.yaml and docs/field-mapping.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "packType",
+    "packId",
+    "generatedAt",
+    "generator",
+    "organization",
+    "scope",
+    "classification",
+    "export",
+    "retention",
+    "integrity",
+    "events",
+    "controlCoverage",
+    "limitations"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "0.1.0",
+      "description": "Evidence pack schema version. Bump on breaking changes."
+    },
+    "packType": {
+      "const": "audit-evidence-pack"
+    },
+    "packId": {
+      "type": "string",
+      "pattern": "^ep_[a-z0-9][a-z0-9_-]{7,63}$",
+      "description": "Stable pack identifier, e.g. ep_20261214_lab0001. Use a random suffix in production to avoid collision."
+    },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC RFC 3339 export time."
+    },
+    "generator": {
+      "$ref": "#/$defs/generator"
+    },
+    "organization": {
+      "$ref": "#/$defs/organization"
+    },
+    "scope": {
+      "$ref": "#/$defs/scope"
+    },
+    "classification": {
+      "enum": [
+        "internal",
+        "confidential",
+        "restricted"
+      ],
+      "description": "Handling classification of the pack itself. Treat as confidential/restricted when audit events include user identifiers or IPs."
+    },
+    "export": {
+      "$ref": "#/$defs/export"
+    },
+    "retention": {
+      "$ref": "#/$defs/retention"
+    },
+    "integrity": {
+      "$ref": "#/$defs/integrity"
+    },
+    "events": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/event"
+      },
+      "description": "Normalized evidence events in chronological export order. The hash chain follows array order."
+    },
+    "controlCoverage": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/controlCoverage"
+      },
+      "description": "Which controls this pack supplies evidence for. controlId labels must be present in mapping/control-mapping.yaml for the framework."
+    },
+    "limitations": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 10
+      },
+      "description": "Mandatory caveats: source limitations, redaction, non-certification, chain coverage, clock trust."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "events": {
+            "type": "array",
+            "minItems": 1
+          }
+        },
+        "required": [
+          "events"
+        ]
+      },
+      "then": {
+        "properties": {
+          "integrity": {
+            "properties": {
+              "chain": {
+                "properties": {
+                  "eventCount": {
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "generator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "runId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "operator": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Person or service account that ran the export; never a secret."
+        },
+        "tool": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "organization": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "tenantId",
+        "environment"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tenantId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "environment": {
+          "enum": [
+            "production",
+            "staging",
+            "lab"
+          ]
+        },
+        "contact": {
+          "type": "string",
+          "minLength": 3,
+          "description": "Contact for evidence questions (mailbox/team, not a personal secret)."
+        }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "description",
+        "systems",
+        "hosts",
+        "period",
+        "frameworks"
+      ],
+      "properties": {
+        "description": {
+          "type": "string",
+          "minLength": 10
+        },
+        "systems": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "dsh",
+              "dsh-ee"
+            ]
+          }
+        },
+        "hosts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "period": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "from",
+            "to"
+          ],
+          "properties": {
+            "from": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "to": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        },
+        "frameworks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "exclusions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "export": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "packageFormat",
+        "encoding",
+        "compression",
+        "redaction",
+        "files"
+      ],
+      "properties": {
+        "format": {
+          "enum": [
+            "jsonl+json"
+          ],
+          "description": "Primary export format: events.jsonl + JSON manifest (this pack)."
+        },
+        "packageFormat": {
+          "enum": [
+            "zip",
+            "tar.gz",
+            "directory"
+          ]
+        },
+        "encoding": {
+          "const": "UTF-8"
+        },
+        "compression": {
+          "enum": [
+            "none",
+            "gzip",
+            "zstd"
+          ]
+        },
+        "redaction": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "applied",
+            "profile",
+            "rules"
+          ],
+          "properties": {
+            "applied": {
+              "type": "boolean"
+            },
+            "profile": {
+              "type": "string",
+              "minLength": 1
+            },
+            "rules": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/exportFile"
+          }
+        }
+      }
+    },
+    "exportFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "role",
+        "sha256",
+        "bytes"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9._/-]+$",
+          "description": "Path relative to the package root; must not escape it."
+        },
+        "role": {
+          "enum": [
+            "events",
+            "manifest",
+            "readme",
+            "checksums",
+            "signature",
+            "receipt"
+          ]
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "retention": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policyId",
+        "class",
+        "retentionDays",
+        "retainUntil",
+        "legalHold",
+        "basis",
+        "disposalMethod"
+      ],
+      "properties": {
+        "policyId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "class": {
+          "enum": [
+            "audit-evidence",
+            "audit-log",
+            "operational-log"
+          ]
+        },
+        "retentionDays": {
+          "type": "integer",
+          "minimum": 180,
+          "description": "Whole days. 180 is the statutory floor for related network logs under PRC Cybersecurity Law (2025 amendment) Art. 23(3); orgs may retain longer."
+        },
+        "retainUntil": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "legalHold": {
+          "type": "boolean"
+        },
+        "basis": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 3
+          }
+        },
+        "disposalMethod": {
+          "type": "string",
+          "minLength": 3
+        }
+      }
+    },
+    "integrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "chain",
+        "signature",
+        "verification"
+      ],
+      "properties": {
+        "chain": {
+          "$ref": "#/$defs/chain"
+        },
+        "signature": {
+          "$ref": "#/$defs/signature"
+        },
+        "verification": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "command"
+          ],
+          "properties": {
+            "command": {
+              "type": "string",
+              "minLength": 5
+            },
+            "notes": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "chain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "chainId",
+        "hashAlgorithm",
+        "canonicalization",
+        "genesisHash",
+        "headHash",
+        "eventCount",
+        "hashRecipe"
+      ],
+      "properties": {
+        "chainId": {
+          "type": "string",
+          "minLength": 4
+        },
+        "hashAlgorithm": {
+          "const": "SHA-256"
+        },
+        "canonicalization": {
+          "type": "string",
+          "minLength": 10
+        },
+        "genesisHash": {
+          "type": "string",
+          "pattern": "^0{64}$"
+        },
+        "headHash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "eventCount": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "hashRecipe": {
+          "type": "string",
+          "minLength": 10
+        }
+      }
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "alg",
+        "keyId",
+        "publicKeyPem",
+        "signedAt",
+        "payload",
+        "value"
+      ],
+      "properties": {
+        "alg": {
+          "const": "Ed25519"
+        },
+        "keyId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "publicKeyPem": {
+          "type": "string",
+          "minLength": 60,
+          "description": "SPKI PEM public key embedded for offline verification. Production verifiers must pin the key out-of-band; do not trust an embedded key alone."
+        },
+        "signedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "payload": {
+          "const": "canonicalJson(pack without integrity.signature.value)"
+        },
+        "value": {
+          "type": "string",
+          "minLength": 40,
+          "description": "Base64 Ed25519 signature over the canonical signing payload."
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "eventId",
+        "occurredAt",
+        "recordedAt",
+        "principal",
+        "action",
+        "tool",
+        "parameters",
+        "result",
+        "approval",
+        "source",
+        "integrity",
+        "retention"
+      ],
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "pattern": "^ev_[a-z0-9][a-z0-9_-]{7,63}$",
+          "description": "Stable evidence event id derived deterministically from source system + record id, e.g. ev_ee_audit_00010231 or ev_dsh_<session>_<seq>."
+        },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Source event time in UTC RFC 3339 (dsh-ee created_at or DSH event.time)."
+        },
+        "recordedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the collector captured the record; differs from occurredAt when exported later."
+        },
+        "principal": {
+          "$ref": "#/$defs/principal"
+        },
+        "action": {
+          "$ref": "#/$defs/action"
+        },
+        "tool": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/tool"
+            }
+          ],
+          "description": "Tool/extension invoked. null for non-tool events (login, config change, review)."
+        },
+        "parameters": {
+          "$ref": "#/$defs/parameters"
+        },
+        "result": {
+          "$ref": "#/$defs/result"
+        },
+        "approval": {
+          "$ref": "#/$defs/approval"
+        },
+        "resource": {
+          "$ref": "#/$defs/resource"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        },
+        "integrity": {
+          "$ref": "#/$defs/eventIntegrity"
+        },
+        "retention": {
+          "$ref": "#/$defs/eventRetention"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "properties": {
+                  "category": {
+                    "const": "tool_execution"
+                  }
+                },
+                "required": [
+                  "category"
+                ]
+              }
+            },
+            "required": [
+              "action"
+            ]
+          },
+          "then": {
+            "properties": {
+              "tool": {
+                "$ref": "#/$defs/tool"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "principal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "user",
+            "service",
+            "agent",
+            "system",
+            "unknown"
+          ],
+          "description": "Normalized principal type: user/service/agent/system. dsh-ee via=agent maps to agent; via=system/cli maps to system/service."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable principal identifier, e.g. user:1002 or agent:alice/agent-1."
+        },
+        "username": {
+          "type": "string"
+        },
+        "displayName": {
+          "type": "string"
+        },
+        "department": {
+          "type": "string"
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "authMethod": {
+          "enum": [
+            "password",
+            "ldap",
+            "oidc",
+            "feishu",
+            "token",
+            "device-code",
+            "os",
+            "cli",
+            "none",
+            "other"
+          ]
+        },
+        "sourceIp": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Client IP as observed by dsh-ee/DSH. May be pseudonymized per retention policy."
+        },
+        "tokenId": {
+          "type": "string",
+          "description": "dsh-ee token_id (identifier only, never token material)."
+        },
+        "client": {
+          "type": "string",
+          "description": "dsh-ee client field / X-DshEE-Client, or local extension id."
+        },
+        "sessionId": {
+          "type": "string",
+          "description": "dsh-ee web session or DSH session id; required when correlating session events."
+        },
+        "userAgent": {
+          "type": "string"
+        }
+      }
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "category",
+        "verb"
+      ],
+      "properties": {
+        "category": {
+          "enum": [
+            "authentication",
+            "authorization",
+            "identity_management",
+            "configuration",
+            "change_control",
+            "tool_execution",
+            "approval",
+            "data_access",
+            "data_export",
+            "plugin_distribution",
+            "model_access",
+            "admin_recovery",
+            "other"
+          ]
+        },
+        "verb": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.:/-]*$",
+          "description": "Normalized or source action name, e.g. auth.login, review.approve, approval.requested, tool.execute, local.call."
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Tool name (DSH toolName or dsh-ee local:<extension>/<tool>)."
+        },
+        "callId": {
+          "type": "string",
+          "description": "DSH ToolCallId; correlates approval/asked, approval/decided and tool/result events."
+        },
+        "plugin": {
+          "type": "string"
+        },
+        "extension": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "sandboxMode": {
+          "enum": [
+            "read-only",
+            "workspace-write",
+            "danger-full-access",
+            "not-applicable",
+            "unknown"
+          ]
+        },
+        "approvalPolicy": {
+          "enum": [
+            "ask",
+            "never",
+            "not-applicable",
+            "unknown"
+          ]
+        },
+        "target": {
+          "type": "string",
+          "description": "Non-sensitive subject of the tool action, e.g. repository path or service name."
+        }
+      }
+    },
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "redacted"
+      ],
+      "properties": {
+        "redacted": {
+          "type": "boolean",
+          "description": "true means the collector applied the redaction profile: secrets/tokens/raw arguments removed; values may still contain allowlisted non-sensitive fields. false means raw values are present and the pack must be classified restricted."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Human-readable summary; must not contain secrets."
+        },
+        "values": {
+          "type": "object",
+          "description": "Allowlisted non-sensitive parameter fields when redacted=true, or raw redacted-on-request values when false."
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Hash of canonical original arguments for correlation when raw args are omitted."
+        },
+        "source": {
+          "enum": [
+            "platform_record",
+            "correlated_tool_call",
+            "redacted_by_collector",
+            "not_available"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "redacted": {
+                "const": false
+              }
+            },
+            "required": [
+              "redacted"
+            ]
+          },
+          "then": {
+            "required": [
+              "values",
+              "source"
+            ],
+            "properties": {
+              "values": {},
+              "source": {
+                "const": "platform_record"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "success",
+            "failure",
+            "denied",
+            "cancelled",
+            "unavailable",
+            "unknown"
+          ],
+          "description": "Normalized outcome. For dsh-ee audit rows without an explicit outcome column this is derived and must be recorded in docs/field-mapping.md; approval/asked before decision uses unknown."
+        },
+        "errorCode": {
+          "type": "string"
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "required",
+        "policy",
+        "decision"
+      ],
+      "properties": {
+        "required": {
+          "type": "boolean"
+        },
+        "approvalId": {
+          "type": "string",
+          "description": "DSH ApprovalRequestId, or a dsh-ee audit/approval reference. Required when required=true."
+        },
+        "policy": {
+          "enum": [
+            "ask",
+            "never",
+            "not-applicable",
+            "unknown"
+          ],
+          "description": "DSH effective approval policy (ask/never); not-applicable for dsh-ee review/approval flows."
+        },
+        "decision": {
+          "enum": [
+            "allowed-once",
+            "approved",
+            "rejected",
+            "cancelled",
+            "unavailable",
+            "pending",
+            "not-required",
+            "not-applicable"
+          ],
+          "description": "DSH outcomes map to allowed-once/rejected/cancelled/unavailable; pending for approval/asked before the paired decided event; approved for dsh-ee review/approval actions."
+        },
+        "decidedBy": {
+          "type": "string",
+          "description": "Deciding principal id (may be a machine answerer for ACP)."
+        },
+        "decidedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reason": {
+          "type": "string",
+          "description": "Audit reason from approval/asked or review; redact sensitive content."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "required": {
+                "const": true
+              }
+            },
+            "required": [
+              "required"
+            ]
+          },
+          "then": {
+            "required": [
+              "approvalId"
+            ],
+            "properties": {
+              "approvalId": {}
+            }
+          }
+        }
+      ]
+    },
+    "resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "id"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "display": {
+          "type": "string"
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "system",
+        "component",
+        "productVersion",
+        "recordType",
+        "recordId"
+      ],
+      "properties": {
+        "system": {
+          "enum": [
+            "dsh-ee",
+            "dsh-host"
+          ]
+        },
+        "component": {
+          "type": "string",
+          "minLength": 1,
+          "description": "e.g. api/admin, api/local, dsh-user-approval, dsh-session."
+        },
+        "productVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "recordType": {
+          "enum": [
+            "audit_log",
+            "approval_event",
+            "session_event",
+            "export_artifact"
+          ]
+        },
+        "recordId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "dsh-ee audit_logs.id (as string) or DSH '<sessionId>#seq:<seq>'."
+        },
+        "sourceSeq": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Original DSH session event seq (monotonic within session); absent for dsh-ee audit_logs."
+        },
+        "collectedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "eventIntegrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seq",
+        "prevHash",
+        "hash"
+      ],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "0-based position in the pack event chain (not the source log seq; use source.sourceSeq for that)."
+        },
+        "prevHash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "eventRetention": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "class",
+        "retainUntil",
+        "legalHold"
+      ],
+      "properties": {
+        "class": {
+          "enum": [
+            "audit-evidence",
+            "audit-log",
+            "operational-log"
+          ]
+        },
+        "retainUntil": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "legalHold": {
+          "type": "boolean"
+        }
+      }
+    },
+    "controlCoverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "framework",
+        "controlId",
+        "eventIds"
+      ],
+      "properties": {
+        "framework": {
+          "enum": [
+            "dengbao",
+            "iso27001",
+            "soc2"
+          ]
+        },
+        "controlId": {
+          "type": "string",
+          "minLength": 2,
+          "description": "Control label exactly as it appears in mapping/control-mapping.yaml for that framework (e.g. 8.1.4.3 a), A.8.15, CC7.2)."
+        },
+        "eventIds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^ev_[a-z0-9][a-z0-9_-]{7,63}$"
+          }
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

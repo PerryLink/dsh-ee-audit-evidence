@@ -1,0 +1,314 @@
+# LTS 可执行检查清单（机器可读）
+# 配套策略：lts/LTS-POLICY.md；CVE 演练：lts/cve-backport-drill.md；控制映射：mapping/control-mapping.yaml
+#
+# 字段：id / phase / title / cadence / owner / blocking / command / expected / evidence / refs
+# `blocking: true` 表示该步骤未通过时不得进入下一阶段或不得对外发布。
+# 命令中的 $VARS 为占位符，执行前按环境替换；不要将真实令牌/密钥写入任何产物。
+schemaVersion: "0.1.0"
+updated: "2026-12-15"
+policy: "lts/LTS-POLICY.md"
+currentSnapshot:
+  date: "2026-12-14"
+  dshBaseline: "v0.3.0-rc.2 (pre-release; NOT LTS-eligible)"
+  dshEeBaseline: "按部署版本记录（dsh-ee version）；2026-11-12 文档核对点为 origin/main 20aafbb"
+  ltsLine: "0.3.x-lts（待 0.3.x GA 后按准入流程建立；当前未激活）"
+  knownAdvisories:
+    - id: "CVE-2026-150619"
+      refs: ["nvd-cve-2026-150619", "ghsa-pcwh-62r9-5qxh"]
+      note: "GHSA 列出补丁但第三方聚合未给出修复版本；必须在上游确认后才能宣称已修复。"
+phases:
+  - id: "baseline"
+    name: "基线建立"
+  - id: "cve"
+    name: "CVE 响应与回补"
+  - id: "signing"
+    name: "签名离线包"
+  - id: "upgrade"
+    name: "升级演练"
+  - id: "rollback"
+    name: "回滚"
+  - id: "eol"
+    name: "公告与 EOL"
+  - id: "evidence"
+    name: "证据与审计"
+checklists:
+  - id: "LTS-01"
+    phase: "baseline"
+    title: "LTS 准入：仅 GA 稳定版可进入 LTS"
+    cadence: "per-lts-line"
+    owner: "release-manager"
+    blocking: true
+    command: "核对上游 release 页与 tag：非 alpha/beta/rc；记录 tag、commit SHA、发布日期、release notes URL；比对 dsh-ee 兼容说明。"
+    expected: "候选版本为正式 GA 且非预发布；rc/alpha 只作预览与演练，不进入 LTS 支持承诺。"
+    evidence: "lts-baseline.md（含 DSH tag/commit、日期、URL、准入判定与签字）"
+    refs: ["dsh-rc2"]
+  - id: "LTS-02"
+    phase: "baseline"
+    title: "基线锁定：DSH 核心 + dsh-ee + 插件集 + Node/依赖"
+    cadence: "per-lts-line"
+    owner: "release-manager"
+    blocking: true
+    command: "dsh --version；dsh-ee version；锁定 @deepseek-ai/dsh-* 与 dsh-ee 版本、企业 npm 源插件清单、Node 版本；把安装包/包制品镜像进内部源并记录 sha256。"
+    expected: "所有组件版本可复现；不存在未锁定的浮动最新版或公网回源依赖。"
+    evidence: "lts-baseline.md；lock-manifest.json；internal-registry-pins.txt"
+    refs: ["ee-ops", "ee-design", "dsh-boot"]
+  - id: "LTS-03"
+    phase: "baseline"
+    title: "基线安全评审：已知 CVE/公告与配置基线"
+    cadence: "per-lts-line"
+    owner: "security-officer"
+    blocking: true
+    command: "查询 NVD 与 GitHub Advisories（关键词 deepseek-harness、dsh-ee）并逐条核对是否影响基线；检查审批默认策略、沙箱模式、CSP、DSH 会话上传开关。"
+    expected: "无未处置的 Critical/High 已知漏洞；或已记录风险接受（含批准人/期限/补偿控制）。"
+    evidence: "baseline-security-review.md；cve-register.csv；risk-acceptance.pdf"
+    refs: ["nvd-cve-2026-150619", "ghsa-pcwh-62r9-5qxh", "ee-ops"]
+  - id: "LTS-04"
+    phase: "baseline"
+    title: "支持窗口、责任人与公告渠道"
+    cadence: "per-lts-line"
+    owner: "product-owner"
+    blocking: true
+    command: "填写 LTS 起始日、full/security-only/EOL 日期；指定发布、安全、回滚、客户通知责任人；确认安全公告渠道与升级窗口。"
+    expected: "支持窗口按 LTS-POLICY 第 3 节计算；责任人与渠道可达；EOL 日期提前公示。"
+    evidence: "lts-support-window.md；roles-raci.csv；advisory-channel.txt"
+    refs: ["gbt22239-2019", "iso27001-2022"]
+  - id: "LTS-05"
+    phase: "baseline"
+    title: "回滚资产与备份保留"
+    cadence: "per-lts-line"
+    owner: "release-manager"
+    blocking: true
+    command: "归档上一版本/N-1 离线包、其 SHA256SUMS 与签名、数据库备份、DSH_EE_DATA_DIR、.env（含 DSH_EE_SECRET_KEY 的主密钥走加密保管）；验证备份可恢复。"
+    expected: "上一版本与备份均可用；主密钥与数据库备份分开存放；恢复演练结果记录在案。"
+    evidence: "rollback-assets-manifest.json；backup-checksums.txt；restore-drill-report.pdf"
+    refs: ["ee-ops"]
+  - id: "CVE-01"
+    phase: "cve"
+    title: "CVE 情报采集"
+    cadence: "weekly-and-ad-hoc"
+    owner: "security-officer"
+    blocking: false
+    command: "curl -fsS \"https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch=deepseek-harness\"；巡检 GitHub Advisories 与上游 releases；订阅安全公告；写入 cve-register.csv。"
+    expected: "新增公告在 1 个工作日内入册；记录来源 URL 与取数时间。"
+    evidence: "cve-register.csv；nvd-query-<date>.json；advisory-screenshots.pdf"
+    refs: ["nvd-cve-2026-150619", "ghsa-pcwh-62r9-5qxh"]
+  - id: "CVE-02"
+    phase: "cve"
+    title: "CVE 分诊与 SLA 分级"
+    cadence: "per-advisory"
+    owner: "security-officer"
+    blocking: true
+    command: "确认受影响产品与版本范围、攻击前提、暴露面与严重度；按策略 SLA 分级（Critical 24h 分诊/72h 修复；High 72h/7d；Medium 7d/下个补丁窗；Low 下个周期）；不要直接采信聚合站固定版本。"
+    expected: "分诊记录含证据与结论；受影响/不受影响均给出可复核依据（如源码 diff、配置、平台差异）。"
+    evidence: "triage-<cve>.md；affected-version-matrix.csv"
+    refs: ["nvd-cve-2026-150619", "ghsa-pcwh-62r9-5qxh", "iso27001-2022", "soc2-tsc"]
+  - id: "CVE-03"
+    phase: "cve"
+    title: "影响面映射到资产与部署形态"
+    cadence: "per-advisory"
+    owner: "security-officer"
+    blocking: true
+    command: "用资产清单/插件清单映射受影响主机、OS/沙箱后端（macOS Seatbelt vs Linux bwrap/Landlock）、DSH 版本、dsh-ee 版本与插件；标注不可确认项。"
+    expected: "每个受管实例有受影响/不受影响/待确认状态与理由；待确认项有负责人和期限。"
+    evidence: "asset-impact-<cve>.csv；sandbox-backend-inventory.json"
+    refs: ["dsh-sandbox", "dsh-rc2", "ee-arch"]
+  - id: "CVE-04"
+    phase: "cve"
+    title: "修复路径选择与回补准入"
+    cadence: "per-advisory"
+    owner: "maintainer"
+    blocking: true
+    command: "按 上游升级 > 上游回补/企业补丁 > 配置缓解 选择；企业补丁须最小 diff、有评审人、说明与上游差异、不破坏 DB 迁移与回滚；无法立即修复时给出补偿控制与到期日。"
+    expected: "修复方案经评审批准；补丁不引入新依赖/新攻击面；记录与上游的差异及后续合并计划。"
+    evidence: "fix-plan-<cve>.md；patch-review-record.pdf；mitigation-decision.md"
+    refs: ["ee-ops", "dsh-rc2"]
+  - id: "CVE-05"
+    phase: "cve"
+    title: "补丁测试与回归（含升级/回滚测试）"
+    cadence: "per-patch"
+    owner: "qa"
+    blocking: true
+    command: "在隔离环境跑受影响场景回归（如 seatbeltProfileArgs 沙箱参数、审批预设、模型网关、tarball 下载）；跑上一版本到当前版本的升级测试与回滚验证；记录用例、结果与环境版本。"
+    expected: "安全用例与核心回归全过；升级/回滚测试通过；无未解释失败。"
+    evidence: "test-report-<cve>.pdf；upgrade-test-log.txt；rollback-test-log.txt"
+    refs: ["dsh-sandbox", "ee-ops"]
+  - id: "CVE-06"
+    phase: "cve"
+    title: "签名发布、客户通知与闭环"
+    cadence: "per-patch"
+    owner: "release-manager"
+    blocking: true
+    command: "生成并签名补丁/离线包；发布安全公告（受影响版本、修复版本、缓解、验证方法、时间线）；按合同与《网络安全法》第二十四条要求及时告知用户并按规定报告；更新 cve-register 并关闭。"
+    expected: "公告在修复窗口内发出；修复版本经上游/GHSA 确认；客户通知与报告留痕；工单闭环。"
+    evidence: "advisory-<cve>.md；customer-notification-log.txt；cve-register.csv（状态=closed）"
+    refs: ["csl-2025", "nvd-cve-2026-150619", "ghsa-pcwh-62r9-5qxh"]
+  - id: "SIGN-01"
+    phase: "signing"
+    title: "离线包构建与物料清单（SBOM/镜像 digest）"
+    cadence: "per-release"
+    owner: "release-manager"
+    blocking: true
+    command: "按 dsh-ee 离线包方式构建（镜像 + install.sh + systemd + 校验和）；记录镜像 digest、文件清单、SBOM、构建环境与构建人；确保构建机与签名密钥隔离。"
+    expected: "物料清单完整可复算；镜像 digest 与包内 SHA256SUMS 一致；无明文密钥进入包。"
+    evidence: "bundle-manifest.json；sbom.json；image-digests.txt"
+    refs: ["ee-ops", "ee-design"]
+  - id: "SIGN-02"
+    phase: "signing"
+    title: "SHA256SUMS + Ed25519 签名与双人复核"
+    cadence: "per-release"
+    owner: "release-manager"
+    blocking: true
+    command: "生成 SHA256SUMS 并用离线私钥做 Ed25519 分离签名（或企业批准的等价方案，如 sigstore/cosign）；第二名复核人独立重算哈希与验签；登记签名台账。"
+    expected: "每个制品均有哈希与签名；两名不同人员复核并签字；私钥不离开 HSM/离线介质。"
+    evidence: "SHA256SUMS；SHA256SUMS.sig；signing-log.csv；dual-review-signoff.pdf"
+    refs: ["ee-ops", "iso27001-2022"]
+  - id: "SIGN-03"
+    phase: "signing"
+    title: "离线介质、摆渡与导入前检查"
+    cadence: "per-release"
+    owner: "ops"
+    blocking: true
+    command: "介质登记与加密；摆渡审批与交接记录；导入前在隔离区校验 sha256sum -c SHA256SUMS、验签、清点文件与 SBOM；禁止从公网直接拉取补丁替代离线包。"
+    expected: "介质流转可追溯；导入前校验全过；隔离区与生产网无隐式公网回源。"
+    evidence: "media-chain-of-custody.pdf；verify-offline-output.txt；transfer-approval.pdf"
+    refs: ["ee-ops", "gbt22239-2019"]
+  - id: "SIGN-04"
+    phase: "signing"
+    title: "目标环境验签导入与签名密钥管理"
+    cadence: "per-release"
+    owner: "ops"
+    blocking: true
+    command: "在目标环境用固定可信公钥验签后 install.sh 或导入内部 npm 源；核对 DSH 企业推荐版本与插件锁；按密钥管理办法轮换/吊销并记录。"
+    expected: "只接受验签通过的制品；导入后 /readyz、/healthz 正常；密钥访问受控、轮换有计划。"
+    evidence: "install-log.txt；readyz.json；key-custody-log.csv"
+    refs: ["ee-ops", "ee-design", "dsh-boot"]
+  - id: "UPG-01"
+    phase: "upgrade"
+    title: "演练计划、窗口与回滚判据"
+    cadence: "quarterly-and-per-lts-release"
+    owner: "release-manager"
+    blocking: true
+    command: "定义演练范围（N-1 → 目标版本）、参与人、维护窗口、成功标准、回滚触发判据与决策人、通知对象；准备隔离/预发环境与数据快照。"
+    expected: "演练计划经批准；回滚判据可量化（如 /readyz 失败、登录失败、迁移失败、审计异常）；有明确决策时限。"
+    evidence: "upgrade-drill-plan.md；approval-record.pdf"
+    refs: ["ee-ops", "gbt22239-2019", "soc2-tsc"]
+  - id: "UPG-02"
+    phase: "upgrade"
+    title: "升级前预检与备份"
+    cadence: "per-upgrade"
+    owner: "ops"
+    blocking: true
+    command: "记录 dsh-ee version 与 DSH 版本；sha256sum -c SHA256SUMS 并验签；备份数据库 + DSH_EE_DATA_DIR + .env；验证备份可恢复；记录 /readyz 与审计导出起点。"
+    expected: "备份完成且可恢复；制品校验与验签通过；升级前状态（版本、审计头哈希）已固化。"
+    evidence: "pre-upgrade-state.json；backup-checksums.txt；readyz-before.json"
+    refs: ["ee-ops", "ee-arch"]
+  - id: "UPG-03"
+    phase: "upgrade"
+    title: "执行升级（离线包/二进制）"
+    cadence: "per-upgrade"
+    owner: "ops"
+    blocking: true
+    command: "备份旧 .env 后按 ops §5 执行 install.sh（或二进制替换 + systemctl restart）；记录开始/结束时间、日志、数据库迁移输出（迁移失败即启动失败，不可手改 schema_migrations）。"
+    expected: "升级过程在窗口内完成；无异常退出；迁移失败时立即进入回滚流程。"
+    evidence: "upgrade-log.txt；migration-log.txt；timeline.csv"
+    refs: ["ee-ops"]
+  - id: "UPG-04"
+    phase: "upgrade"
+    title: "升级后功能与安全检查"
+    cadence: "per-upgrade"
+    owner: "ops"
+    blocking: true
+    command: "验证 /healthz、/readyz、管理员登录、npm tarball 下载、/v1/models、/admin/audit；验证 DSH 从企业源安装插件、工具审批成对事件（approval/asked + decided）、沙箱与权限预设、CSP；抽查审计与升级前连续性。"
+    expected: "核心功能、安全控制与审计证据均验证通过；无未解释异常；用户验收签字。"
+    evidence: "post-upgrade-checklist.csv；readyz-after.json；session-approval-sample.jsonl"
+    refs: ["ee-ops", "dsh-approval", "dsh-sandbox", "dsh-export"]
+  - id: "UPG-05"
+    phase: "upgrade"
+    title: "演练报告与审计一致性归档"
+    cadence: "per-upgrade"
+    owner: "release-manager"
+    blocking: true
+    command: "汇总耗时、RTO/RPO、问题与改进项；对比升级前后审计导出（时间窗/条数/头哈希）；生成（可选签名的）证据包并归档；更新升级手册。"
+    expected: "报告经评审并签字；审计连续性有证据；改进项有责任人与期限；手册更新。"
+    evidence: "upgrade-drill-report.pdf；audit-continuity-diff.json；evidence-pack.json"
+    refs: ["ee-ops", "dsh-approval"]
+  - id: "RB-01"
+    phase: "rollback"
+    title: "回滚触发判定与授权"
+    cadence: "per-upgrade"
+    owner: "incident-commander"
+    blocking: true
+    command: "按预案判据判定是否回滚（/readyz 持续失败、登录/模型/审计不可用、数据损坏、迁移失败、严重回归）；记录决策人、时间与理由；通知相关方。"
+    expected: "回滚决定在预案时限内作出并留痕；非授权变更不得执行回滚。"
+    evidence: "rollback-decision.md；incident-timeline.md"
+    refs: ["ee-ops", "csl-2025"]
+  - id: "RB-02"
+    phase: "rollback"
+    title: "回滚前证据保全"
+    cadence: "per-rollback"
+    owner: "security-officer"
+    blocking: true
+    command: "在不修复现场的前提下导出当前日志/审计与 /readyz、/healthz 状态；对当前数据库做快照或备份；保存故障证据与操作记录。"
+    expected: "故障现场证据可复核；回滚后可对比；未破坏故障根因线索。"
+    evidence: "pre-rollback-evidence-pack.json；db-snapshot-checksum.txt"
+    refs: ["ee-ops", "dsh-export"]
+  - id: "RB-03"
+    phase: "rollback"
+    title: "执行回滚（旧包 + 原 .env；跨大版本用备份恢复）"
+    cadence: "per-rollback"
+    owner: "ops"
+    blocking: true
+    command: "使用 N-1 离线包与同一份 .env（DSH_EE_SECRET_KEY、DSN 不变）执行 install.sh 或换回旧二进制并重启；注意 dsh-ee 无自动回滚/降级迁移、DB 不做降级、回滚后 ee_at_ 令牌可能不可用；跨大版本按 ops §5.5 用升级前备份恢复到新库。"
+    expected: "服务恢复旧版本；数据与主密钥一致；不手工改 schema_migrations；令牌/兼容性问题有处置。"
+    evidence: "rollback-execution-log.txt；version-proof.txt；token-compat-note.md"
+    refs: ["ee-ops"]
+  - id: "RB-04"
+    phase: "rollback"
+    title: "回滚后验证、复盘与策略修订"
+    cadence: "per-rollback"
+    owner: "incident-commander"
+    blocking: true
+    command: "验证 /healthz、/readyz、登录、tarball 下载、模型调用、/admin/audit、DSH 会话与审批；开展复盘（根因、影响、改进项）；更新 LTS 策略/升级手册与演练计划；归档证据。"
+    expected: "回滚后功能与审计恢复；复盘报告签字；改进项闭环；证据按保留策略归档。"
+    evidence: "rollback-verification.txt；post-incident-review.pdf；improvement-tracker.csv"
+    refs: ["ee-ops", "gbt22239-2019", "soc2-tsc"]
+  - id: "EOL-01"
+    phase: "eol"
+    title: "EOL 公告、迁移路径与最终补丁"
+    cadence: "per-lts-line"
+    owner: "product-owner"
+    blocking: true
+    command: "在 EOL 前至少 90 天公告；给出升级/迁移路径、兼容性说明、最终安全补丁与数据导出方案；维护 EOL 后只读公告页。"
+    expected: "客户在 EOL 前收到通知并完成迁移或有书面延期/风险接受；最终补丁与迁移文档可用。"
+    evidence: "eol-notice.pdf；migration-guide.md；migration-status.csv"
+    refs: ["csl-2025", "iso27001-2022"]
+  - id: "EOL-02"
+    phase: "eol"
+    title: "EOL 归档与证据保留"
+    cadence: "per-lts-line"
+    owner: "release-manager"
+    blocking: false
+    command: "归档最终基线、SBOM、全部安全公告、签名与验签记录、演练/回滚报告；按保留策略保存并标注销毁日期。"
+    expected: "归档完整可检索；保留期与销毁计划符合组织与法律要求。"
+    evidence: "eol-archive-manifest.json；retention-register.csv"
+    refs: ["gbt22239-2019", "csl-2025"]
+  - id: "EV-01"
+    phase: "evidence"
+    title: "证据包采集与完整性固化"
+    cadence: "per-drill-and-periodic"
+    owner: "security-officer"
+    blocking: true
+    command: "按 docs/evidence-methodology.md 采集 dsh-ee 审计与 DSH 会话事件，生成符合 schema 的证据包（哈希链 + Ed25519 签名）；node scripts/verify-pack.mjs 验证；将 headHash/验签回执锚定到独立存储或工单系统。"
+    expected: "验证通过；保留期与 legalHold 正确；limitations 完整披露；锚定回执可追溯。"
+    evidence: "audit-evidence-pack.json；verify-receipt.json；anchor-ticket.txt"
+    refs: ["ee-audit-store", "dsh-session", "ee-ops"]
+  - id: "EV-02"
+    phase: "evidence"
+    title: "控制映射关联、审查签核与审计日志保留"
+    cadence: "periodic"
+    owner: "security-officer"
+    blocking: true
+    command: "把证据包事件关联到 mapping/control-mapping.yaml 控制项（controlCoverage）；由独立审计员审查并签核；确保相关网络日志留存不少于 6 个月并纳入备份。"
+    expected: "控制项有证据或已记录缺口；审查签核完成；留存满足法律与组织要求。"
+    evidence: "control-coverage-report.xlsx；audit-review-signoff.pdf；retention-register.csv"
+    refs: ["csl-2025", "gbt22239-2019", "iso27001-2022", "soc2-tsc"]
