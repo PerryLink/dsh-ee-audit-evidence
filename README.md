@@ -29,7 +29,7 @@
 7. **备份/升级/回滚无内置工具**：dsh-ee 无内置备份/恢复/自动回滚/降级迁移；跨大版本回滚建议用升级前备份恢复新库，回滚后 `ee_at_` 令牌可能不可用；离线包只有 `SHA256SUMS`（无企业签名）；无 CI 升级测试。→ LTS 策略补齐签名、演练与回滚清单。
 8. **法务与留存硬约束未落地**：《网络安全法》（2025 修正，2026-01-01 施行）第二十三条（三）要求相关网络日志留存**不少于六个月**；第二十四条要求漏洞补救、及时告知用户并按规定报告。dsh-ee 保留期设置未实现。
 9. **文档漂移**：`dsh-ee docs/architecture.md` §6 写"没有指标（Prometheus）"，而 `docs/operations.md` §7.1 记录了可选的 `/metrics`；需以部署版本实测为准。
-10. **映射结果非常诚实**：34 条中 **0 条 `supported`、19 条 `partial`、9 条 `gap`、6 条 `org-only`** —— 当前没有任何控制项能仅靠产品直接产出完整审计证据；这正是企业审计证据的真空白（与 [市场复核](../../../01-research/dsh-linux-seeds-2026-12-14/OVERLAP/06-market-enterprise-security.md) 的"早期/碎片 → 真空白"结论一致）。
+10. **映射结果非常诚实**：34 条中 **0 条 `supported`、19 条 `partial`、9 条 `gap`、6 条 `org-only`** —— 当前没有任何控制项能仅靠产品直接产出完整审计证据；这正是企业审计证据的真空白（与 2026-12-14 市场复核的"早期/碎片 → 真空白"结论一致）。
 
 > 定位：**只做 dsh-ee 的增量/独立证据层，不做第二套控制面、不做第 N 个扫描器、不做离线打包器**；LTS 只加策略/回补/签名/演练层，建立在 dsh-ee 离线包之上。
 
@@ -185,11 +185,7 @@ enterprise/
 - CLI：<https://github.com/hikariming/dsh-ee/blob/main/docs/cli.md>；路线图：<https://github.com/hikariming/dsh-ee/blob/main/docs/roadmap.md>；设计稿：<https://github.com/hikariming/dsh-ee/blob/main/docs/design.md>
 - 源码：<https://github.com/hikariming/dsh-ee/blob/main/server/internal/store/audit.go>、<https://github.com/hikariming/dsh-ee/blob/main/server/internal/api/audit.go>、<https://github.com/hikariming/dsh-ee/blob/main/server/internal/api/local_ext.go>、<https://github.com/hikariming/dsh-ee/blob/main/server/internal/api/routes.go>
 
-**本工作区前期研究（背景/市场复核）**
-
-- [OVERLAP.md](../../../01-research/dsh-linux-seeds-2026-12-14/OVERLAP.md)：C7/C8 真空白判定、C22 dsh-ee 角色
-- [06-market-enterprise-security.md](../../../01-research/dsh-linux-seeds-2026-12-14/OVERLAP/06-market-enterprise-security.md)：企业审计证据/等保/LTS 市场复核（dsh-ee 203 merged/31 open、195★ 等 2026-12-14 快照）
-- [03-enterprise.md](../../../01-research/dsh-linux-seeds-2026-12-14/03-enterprise.md)：15 项企业能力矩阵、项目 1/2/3、边界与站位
+**前期研究（工作区记录，未随本仓库发布）**：OVERLAP.md、06-market-enterprise-security.md、03-enterprise.md（2026-12-14）——C7/C8 真空白判定、C22 dsh-ee 角色、15 项企业能力矩阵。
 
 ## 10. 局限与下一步
 
