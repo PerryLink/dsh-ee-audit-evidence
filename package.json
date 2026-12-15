@@ -2,7 +2,7 @@
   "name": "dsh-ee-audit-evidence",
   "version": "0.1.0",
   "private": false,
-  "description": "Template MVP: DSH/dsh-ee audit evidence pack schema, 等保三级/ISO 27001/SOC 2 control mapping, LTS policy and validator. Synthetic data only; not a certification.",
+  "description": "DSH/dsh-ee audit evidence MVP: executable audit export CLI (GET /api/admin/audit -> signed evidence pack), schema, 等保三级/ISO 27001/SOC 2 control mapping, LTS policy, validator and tests. Synthetic examples only; not a certification.",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -10,11 +10,16 @@
   "scripts": {
     "validate": "node validate.mjs",
     "validate:online": "node validate.mjs --online",
+    "test": "node --test",
     "verify": "node scripts/verify-pack.mjs examples/synthetic-evidence-pack.json",
     "verify:export": "node scripts/verify-pack.mjs examples/synthetic-export/manifest.json",
+    "verify:audit-export": "node scripts/verify-pack.mjs examples/synthetic-audit-export/manifest.json",
+    "export:audit": "node scripts/audit-export.mjs",
     "build:mapping": "node tools/build-mapping.mjs",
     "check:mapping": "node tools/build-mapping.mjs --check",
-    "build:example": "node tools/build-example.mjs"
+    "build:example": "node tools/build-example.mjs",
+    "build:audit-example": "node tools/build-audit-export-example.mjs",
+    "check": "node validate.mjs && node --test"
   },
   "license": "Apache-2.0",
   "repository": {
@@ -47,6 +52,7 @@
     "LICENSE"
   ],
   "bin": {
-    "dsh-ee-audit-validate": "validate.mjs"
+    "dsh-ee-audit-validate": "validate.mjs",
+    "dsh-ee-audit-export": "scripts/audit-export.mjs"
   }
 }

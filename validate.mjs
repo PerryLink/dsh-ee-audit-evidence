@@ -8,10 +8,13 @@
  *   3. audit evidence pack schema hygiene + positive sample + negative fixtures
  *   4. synthetic pack: schema, hash chain, Ed25519 signature, export files, SHA256SUMS,
  *      events.jsonl/manifest consistency, retention/time bounds, control coverage
+ *   4b. CLI-generated synthetic audit export (examples/synthetic-audit-export): verify-pack,
+ *      no synthetic credential/free-text leaks, dsh-ee-only scope and auth disclosure
  *   5. schema/source-field-mapping.yaml coverage of dsh-ee audit_logs & DSH approval fields
  *   6. lts/lts-checklist.yaml structure, refs, phases; LTS-POLICY.md ↔ checklist ID consistency
  *   7. Markdown relative links exist; URL syntax (https) in YAML/JSON/MD
  *   8. README required sections
+ *   8b. package.json scripts/bin for the executable audit export and tests
  *   9. Optional --online: HTTP reachability of source URLs (bot-protected pages warned)
  *
  * Usage: node validate.mjs [--online] [--json]
@@ -314,6 +317,66 @@ section('examples/synthetic-evidence-pack.json', () => {
 })
 
 // ---------------------------------------------------------------------------
+// 4b. CLI-generated synthetic audit export (examples/synthetic-audit-export)
+// ---------------------------------------------------------------------------
+section('examples/synthetic-audit-export', () => {
+  const dir = join(ROOT, 'examples', 'synthetic-audit-export')
+  const manifestPath = join(dir, 'manifest.json')
+  const fixturePath = join(ROOT, 'examples', 'synthetic-audit-records.json')
+  if (!need(existsSync(fixturePath), 'examples/synthetic-audit-records.json missing')) return
+  if (!need(existsSync(manifestPath), 'examples/synthetic-audit-export/manifest.json missing')) return
+  let pack
+  try {
+    pack = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  } catch (err) {
+    fail(`manifest.json is not valid JSON: ${err.message}`)
+    return
+  }
+  for (const file of ['events.jsonl', 'README.txt', 'SHA256SUMS']) need(existsSync(join(dir, file)), `examples/synthetic-audit-export/${file} missing`)
+  const result = verifyPack({ packPath: manifestPath })
+  for (const e of result.errors) fail(e)
+  for (const w of result.warnings) warn(w)
+  if (result.ok) ok(`chain + signature + export files verified; headHash=${result.summary.headHash}; events=${result.summary.eventCount}`)
+  need(Array.isArray(pack.events) && pack.events.length >= 10, 'synthetic audit export should contain >= 10 mapped events')
+  need(pack.scope?.systems?.length === 1 && pack.scope.systems[0] === 'dsh-ee', 'synthetic audit export scope.systems should be ["dsh-ee"]')
+  need(pack.events?.every((e) => e.source?.system === 'dsh-ee' && e.source?.recordType === 'audit_log'), 'all synthetic audit export events must be dsh-ee audit_log records')
+  need(pack.limitations?.some((l) => /SYNTHETIC/i.test(l)), 'synthetic audit export must disclose synthetic data')
+  need(pack.limitations?.some((l) => /web-session route|audit\.view/i.test(l)), 'synthetic audit export should disclose dsh-ee auth assumption')
+
+  // The synthetic fixture deliberately contains free-text notes/reasons and fake
+  // credentials; none of them may leak into the exported pack.
+  let fixture = null
+  try {
+    fixture = JSON.parse(readFileSync(fixturePath, 'utf8'))
+  } catch (err) {
+    fail(`synthetic fixture invalid JSON: ${err.message}`)
+  }
+  const allText = ['manifest.json', 'events.jsonl', 'README.txt', 'SHA256SUMS']
+    .filter((f) => existsSync(join(dir, f)))
+    .map((f) => readFileSync(join(dir, f), 'utf8'))
+    .join('\n')
+  const forbidden = [
+    fixture?.auth?.syntheticCookie,
+    fixture?.auth?.syntheticToken,
+    'Synthetic approval note',
+    'Synthetic rejection note',
+    'synthetic failed-login reason',
+    'must be omitted',
+  ].filter(Boolean)
+  for (const needle of forbidden) {
+    if (allText.includes(needle)) fail(`synthetic audit export leaked synthetic fixture value: ${needle}`)
+  }
+  need(!allText.includes('PRIVATE KEY'), 'synthetic audit export must not contain any private key material')
+  stats.auditExport = {
+    packId: pack.packId,
+    events: pack.events?.length,
+    controlCoverage: pack.controlCoverage?.length,
+    limitations: pack.limitations?.length,
+    headHash: pack.integrity?.chain?.headHash,
+  }
+})
+
+// ---------------------------------------------------------------------------
 // 5. source-field-mapping.yaml
 // ---------------------------------------------------------------------------
 section('schema/source-field-mapping.yaml', () => {
@@ -546,10 +609,35 @@ section('README.md', () => {
     ['合成数据/无客户数据', /合成数据|不采集客户数据|不碰客户数据/],
   ]
   for (const [name, re] of required) need(re.test(text), `README.md missing required content: ${name}`)
-  for (const file of ['mapping/control-mapping.yaml', 'mapping/control-mapping.csv', 'schema/audit-evidence-pack.schema.json', 'lts/LTS-POLICY.md', 'lts/lts-checklist.yaml', 'lts/cve-backport-drill.md', 'docs/field-mapping.md', 'docs/evidence-methodology.md', 'examples/synthetic-evidence-pack.json', 'scripts/verify-pack.mjs']) {
+  for (const file of ['mapping/control-mapping.yaml', 'mapping/control-mapping.csv', 'schema/audit-evidence-pack.schema.json', 'lts/LTS-POLICY.md', 'lts/lts-checklist.yaml', 'lts/cve-backport-drill.md', 'docs/field-mapping.md', 'docs/evidence-methodology.md', 'docs/audit-export.md', 'examples/synthetic-evidence-pack.json', 'examples/synthetic-audit-export/manifest.json', 'scripts/verify-pack.mjs', 'scripts/audit-export.mjs', 'test/audit-export.test.mjs']) {
     need(text.includes(file), `README.md file map does not mention ${file}`)
   }
   ok('README present with required sections and file map')
+})
+
+// ---------------------------------------------------------------------------
+// 8b. package.json scripts / bin for the executable audit export
+// ---------------------------------------------------------------------------
+section('package.json', () => {
+  const p = join(ROOT, 'package.json')
+  if (!need(existsSync(p), 'package.json missing')) return
+  let pkg
+  try {
+    pkg = JSON.parse(readFileSync(p, 'utf8'))
+  } catch (err) {
+    fail(`package.json is not valid JSON: ${err.message}`)
+    return
+  }
+  need(pkg.type === 'module', 'package.json type must be "module"')
+  need(pkg.engines?.node === '>=22', 'package.json engines.node should be ">=22"')
+  for (const script of ['validate', 'test', 'verify', 'verify:export', 'verify:audit-export', 'export:audit', 'build:audit-example']) {
+    need(typeof pkg.scripts?.[script] === 'string' && pkg.scripts[script].length > 0, `package.json scripts.${script} missing`)
+  }
+  need(pkg.scripts?.test?.includes('node --test'), 'package.json scripts.test should run node --test')
+  need(pkg.scripts?.['export:audit']?.includes('scripts/audit-export.mjs'), 'package.json scripts.export:audit should invoke scripts/audit-export.mjs')
+  need(pkg.bin?.['dsh-ee-audit-export'] === 'scripts/audit-export.mjs', 'package.json bin.dsh-ee-audit-export missing')
+  need(pkg.bin?.['dsh-ee-audit-validate'] === 'validate.mjs', 'package.json bin.dsh-ee-audit-validate missing')
+  ok('package.json scripts and bin include executable audit export and tests')
 })
 
 // ---------------------------------------------------------------------------

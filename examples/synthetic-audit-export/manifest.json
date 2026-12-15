@@ -1,0 +1,961 @@
+{
+  "schemaVersion": "0.1.0",
+  "packType": "audit-evidence-pack",
+  "packId": "ep_20261214_audit001",
+  "generatedAt": "2026-12-14T06:10:00Z",
+  "generator": {
+    "name": "dsh-ee-audit-evidence",
+    "version": "0.1.0",
+    "runId": "audit-run-20261214-01",
+    "operator": "lab-operator",
+    "tool": "scripts/audit-export.mjs"
+  },
+  "organization": {
+    "name": "Synthetic Lab Organization (fictional)",
+    "tenantId": "lab-tenant-001",
+    "environment": "lab",
+    "contact": "security-lab@example.invalid"
+  },
+  "scope": {
+    "description": "dsh-ee control-plane audit_logs exported from GET /api/admin/audit (auth mode: cookie; filters: since=2026-12-14T00:00:00Z); normalized to audit-evidence-pack v0.1.0. Evidence artifact only, not a certification.",
+    "systems": [
+      "dsh-ee"
+    ],
+    "hosts": [
+      "ee-lab-01.internal"
+    ],
+    "period": {
+      "from": "2026-12-14T00:00:00Z",
+      "to": "2026-12-14T06:10:00Z"
+    },
+    "frameworks": [
+      "GB/T 22239-2019 L3 (general requirements)",
+      "ISO/IEC 27001:2022 Annex A",
+      "SOC 2 TSC (2017, 2022 PoF)"
+    ],
+    "exclusions": [
+      "DSH host approval/session events (not collected by this dsh-ee-only export)",
+      "network/endpoint telemetry and EDR data",
+      "physical, HR, and organisational controls",
+      "application data and customer content"
+    ]
+  },
+  "classification": "internal",
+  "export": {
+    "format": "jsonl+json",
+    "packageFormat": "directory",
+    "encoding": "UTF-8",
+    "compression": "none",
+    "redaction": {
+      "applied": true,
+      "profile": "default-v1",
+      "rules": [
+        "no-secrets",
+        "no-tokens",
+        "no-passwords",
+        "no-cookies",
+        "no-raw-tool-args",
+        "allowlist-detail-values",
+        "free-text-notes-omitted",
+        "ip-retained-as-recorded",
+        "target-retained-as-recorded"
+      ]
+    },
+    "files": [
+      {
+        "path": "events.jsonl",
+        "role": "events",
+        "sha256": "89d2a488ad92346ada44da459ef0661a3cc18dfaa3a0621e0cb2fb00bc8443b2",
+        "bytes": 15026
+      },
+      {
+        "path": "README.txt",
+        "role": "readme",
+        "sha256": "6c3000b0f0c7d1abdd5c99a96c35a9ece764d8b73d5c287477dad29008f052a5",
+        "bytes": 6640
+      }
+    ]
+  },
+  "retention": {
+    "policyId": "ret-audit-evidence-v1",
+    "class": "audit-evidence",
+    "retentionDays": 1095,
+    "retainUntil": "2029-12-13T06:10:00Z",
+    "legalHold": false,
+    "basis": [
+      "PRC Cybersecurity Law (2025 amendment) Art. 23(3): retain related network logs for at least six months (180 days)",
+      "GB/T 22239-2019 8.1.4.3 c) / 8.1.5.4 d): protect audit records, back up, and retain per legal requirements",
+      "Suggested enterprise evidence-pack retention: 3 years (1095 days) for audit cycles; adjust to legal/regulatory obligations"
+    ],
+    "disposalMethod": "After retainUntil and absent legal hold: approved disposal ticket, cryptographic erase of encrypted copies/media, certificate of destruction; underlying audit logs may need longer statutory retention."
+  },
+  "integrity": {
+    "chain": {
+      "chainId": "chain-20261214_audit001",
+      "hashAlgorithm": "SHA-256",
+      "canonicalization": "RFC 8785-style canonical JSON (sorted keys, UTF-8, no insignificant whitespace)",
+      "genesisHash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "headHash": "0dc8587c8cb5a23af92fe66dbbb87bc42764440bea5828f83c34122ddba70642",
+      "eventCount": 12,
+      "hashRecipe": "sha256(prevHash + '\\n' + canonicalJson(event without integrity.hash))"
+    },
+    "signature": {
+      "alg": "Ed25519",
+      "keyId": "lab-ephemeral-2026-12-14",
+      "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA5/6N2//L56M8NkQGyHW9NICXKhFeezqJsVyuqDs12ag=\n-----END PUBLIC KEY-----\n",
+      "signedAt": "2026-12-14T06:10:00Z",
+      "payload": "canonicalJson(pack without integrity.signature.value)",
+      "value": "NRoDP9j0vojdioGY8q6eHc6scjWo+gcEmCXszN2n6fwe9U+UgpFsJjGGZoePTNQyYpW+HVdAPDs7HQB5VlYACA=="
+    },
+    "verification": {
+      "command": "node scripts/verify-pack.mjs examples/synthetic-audit-export/manifest.json",
+      "notes": "verify-pack.mjs re-validates the schema, event hash chain, Ed25519 signature, export file hashes and SHA256SUMS; it does not prove source authenticity or completeness."
+    }
+  },
+  "events": [
+    {
+      "eventId": "ev_ee_audit_10231",
+      "occurredAt": "2026-12-14T01:02:11Z",
+      "recordedAt": "2026-12-14T06:10:00Z",
+      "principal": {
+        "type": "user",
+        "id": "user:1002",
+        "username": "alice",
+        "displayName": "Alice Zhang",
+        "department": "Platform",
+        "authMethod": "oidc",
+        "sourceIp": "10.20.0.15",
+        "client": "web"
+      },
+      "action": {
+        "category": "authentication",
+        "verb": "auth.login"
+      },
+      "tool": null,
+      "parameters": {
+        "redacted": true,
+        "summary": "dsh-ee audit_logs.detail filtered by allowlist: kept 2 of 2 field(s). No tokens, passwords, cookies, raw arguments, or free-text notes are copied.",
+        "source": "platform_record",
+        "values": {
+          "via": "oidc",
+          "source": "oidc"
+        }
+      },
+      "result": {
+        "status": "success"
+      },
+      "approval": {
+        "required": false,
+        "policy": "not-applicable",
+        "decision": "not-required"
+      },
+      "resource": {
+        "type": "user",
+        "id": "alice"
+      },
+      "source": {
+        "system": "dsh-ee",
+        "component": "api/admin",
+        "productVersion": "0.1.0-synthetic",
+        "recordType": "audit_log",
+        "recordId": "10231",
+        "collectedAt": "2026-12-14T06:10:00Z"
+      },
+      "retention": {
+        "class": "audit-evidence",
+        "retainUntil": "2029-12-13T06:10:00Z",
+        "legalHold": false
+      },
+      "integrity": {
+        "seq": 0,
+        "prevHash": "0000000000000000000000000000000000000000000000000000000000000000",
+        "hash": "6b7b9e01f948f9fdfa8a87561d8058f2715d793a17ced2d6692a9095b895963b"
+      }
+    },
+    {
+      "eventId": "ev_ee_audit_10236",
+      "occurredAt": "2026-12-14T01:05:40Z",
+      "recordedAt": "2026-12-14T06:10:00Z",
+      "principal": {
+        "type": "unknown",
+        "id": "anonymous",
+        "username": "unknown-user",
+        "authMethod": "oidc",
+        "sourceIp": "10.20.0.99",
+        "client": "web"
+      },
+      "action": {
+        "category": "authentication",
+        "verb": "auth.login_failed"
+      },
+      "tool": null,
+      "parameters": {
+        "redacted": true,
+        "summary": "dsh-ee audit_logs.detail filtered by allowlist: kept 1 of 2 field(s); 1 non-allowlisted field(s) omitted. No tokens, passwords, cookies, raw arguments, or free-text notes are copied.",
+        "source": "platform_record",
+        "values": {
+          "via": "oidc"
+        }
+      },
+      "result": {
+        "status": "failure"
+      },
+      "approval": {
+        "required": false,
+        "policy": "not-applicable",
+        "decision": "not-required"
+      },
+      "resource": {
+        "type": "user",
+        "id": "unknown-user"
+      },
+      "source": {
+        "system": "dsh-ee",
+        "component": "api/admin",
+        "productVersion": "0.1.0-synthetic",
+        "recordType": "audit_log",
+        "recordId": "10236",
+        "collectedAt": "2026-12-14T06:10:00Z"
+      },
+      "retention": {
+        "class": "audit-evidence",
+        "retainUntil": "2029-12-13T06:10:00Z",
+        "legalHold": false
+      },
+      "integrity": {
+        "seq": 1,
+        "prevHash": "6b7b9e01f948f9fdfa8a87561d8058f2715d793a17ced2d6692a9095b895963b",
+        "hash": "1d5e17e1172a911ac32812524708bafee18f0e887fa48ec6344da81b14097311"
+      }
+    },
+    {
+      "eventId": "ev_ee_audit_10254",
+      "occurredAt": "2026-12-14T02:10:00Z",
+      "recordedAt": "2026-12-14T06:10:00Z",
+      "principal": {
+        "type": "user",
+        "id": "user:2001",
+        "username": "bob",
+        "displayName": "Bob Li",
+        "department": "Security",
+        "sourceIp": "10.20.0.22",
+        "client": "web"
+      },
+      "action": {
+        "category": "identity_management",
+        "verb": "user.roles"
+      },
+      "tool": null,
+      "parameters": {
+        "redacted": true,
+        "summary": "dsh-ee audit_logs.detail filtered by allowlist: kept 1 of 2 field(s); 1 non-allowlisted field(s) omitted. No tokens, passwords, cookies, raw arguments, or free-text notes are copied.",
+        "source": "platform_record",
+        "values": {
+          "roles": [
+            "auditor"
+          ]
+        }
+      },
+      "result": {
+        "status": "unknown"
+      },
+      "approval": {
+        "required": false,
+        "policy": "not-applicable",
+        "decision": "not-required"
+      },
+      "resource": {
+        "type": "user",
+        "id": "carol"
+      },
+      "source": {
+        "system": "dsh-ee",
+        "component": "api/admin",
+        "productVersion": "0.1.0-synthetic",
+        "recordType": "audit_log",
+        "recordId": "10254",
+        "collectedAt": "2026-12-14T06:10:00Z"
+      },
+      "retention": {
+        "class": "audit-evidence",
+        "retainUntil": "2029-12-13T06:10:00Z",
+        "legalHold": false
+      },
+      "integrity": {
+        "seq": 2,
+        "prevHash": "1d5e17e1172a911ac32812524708bafee18f0e887fa48ec6344da81b14097311",
+        "hash": "882d6df31c754ae9ae510a4c313ca2101637f840dcc4980a2b93aff79bea7e6f"
+      }
+    },
+    {
+      "eventId": "ev_ee_audit_10277",
+      "occurredAt": "2026-12-14T02:15:40Z",
+      "recordedAt": "2026-12-14T06:10:00Z",
+      "principal": {
+        "type": "user",
+        "id": "user:2001",
+        "username": "bob",
+        "displayName": "Bob Li",
+        "department": "Security",
+        "sourceIp": "10.20.0.22",
+        "client": "web"
+      },
+      "action": {
+        "category": "change_control",
+        "verb": "review.approve"
+      },
+      "tool": null,
+      "parameters": {
+        "redacted": true,
+        "summary": "dsh-ee audit_logs.detail filtered by allowlist: kept 1 of 2 field(s); 1 non-allowlisted field(s) omitted. No tokens, passwords, cookies, raw arguments, or free-text notes are copied.",
+        "source": "platform_record",
+        "values": {
+          "count": 1
+        }
+      },
+      "result": {
+        "status": "success"
+      },
+      "approval": {
+        "required": true,
+        "approvalId": "audit:10277",
+        "policy": "not-applicable",
+        "decision": "approved",
+        "decidedBy": "user:2001",
+        "decidedAt": "2026-12-14T02:15:40Z"
+      },
+      "resource": {
+        "type": "review-target",
+        "id": "@acme/legacy-oa@1.2.3"
+      },
+      "source": {
+        "system": "dsh-ee",
+        "component": "api/admin",
+        "productVersion": "0.1.0-synthetic",
+        "recordType": "audit_log",
+        "recordId": "10277",
+        "collectedAt": "2026-12-14T06:10:00Z"
+      },
+      "retention": {
+        "class": "audit-evidence",
+        "retainUntil": "2029-12-13T06:10:00Z",
+        "legalHold": false
+      },
+      "integrity": {
+        "seq": 3,
+        "prevHash": "882d6df31c754ae9ae510a4c313ca2101637f840dcc4980a2b93aff79bea7e6f",
+        "hash": "d5aadc3409ea18466d513324c0145daeba6ca1503d8a60ce9bc2f1ada3996366"
+      }
+    },
+    {
+      "eventId": "ev_ee_audit_10288",
+      "occurredAt": "2026-12-14T02:20:00Z",
+      "recordedAt": "2026-12-14T06:10:00Z",
+      "principal": {
+        "type": "user",
+        "id": "user:2001",
+        "username": "bob",
+        "displayName": "Bob Li",
+        "department": "Security",
+        "sourceIp": "10.20.0.22",
+        "client": "web"
+      },
+      "action": {
+        "category": "change_control",
+        "verb": "review.reject"
+      },
+      "tool": null,
+      "parameters": {
+        "redacted": true,
+        "summary": "dsh-ee audit_logs.detail filtered by allowlist: kept 1 of 2 field(s); 1 non-allowlisted field(s) omitted. No tokens, passwords, cookies, raw arguments, or free-text notes are copied.",
+        "source": "platform_record",
+        "values": {
+          "count": 0
+        }
+      },
+      "result": {
+        "status": "denied"
+      },
+      "approval": {
+        "required": true,
+        "approvalId": "audit:10288",
+        "policy": "not-applicable",
+        "decision": "rejected",
+        "decidedBy": "user:2001",
+        "decidedAt": "2026-12-14T02:20:00Z"
+      },
+      "resource": {
+        "type": "review-target",
+        "id": "@acme/bad-plugin@0.1.0"
+      },
+      "source": {
+        "system": "dsh-ee",
+        "component": "api/admin",
+        "productVersion": "0.1.0-synthetic",
+        "recordType": "audit_log",
+        "recordId": "10288",
+        "collectedAt": "2026-12-14T06:10:00Z"
+      },
+      "retention": {
+        "class": "audit-evidence",
+        "retainUntil": "2029-12-13T06:10:00Z",
+        "legalHold": false
+      },
+      "integrity": {
+        "seq": 4,
+        "prevHash": "d5aadc3409ea18466d513324c0145daeba6ca1503d8a60ce9bc2f1ada3996366",
+        "hash": "375599157e45ae8c748f98433f90a9ba512b32280eedb7f9870a2cf43d454dbd"
+      }
+    },
+    {
+      "eventId": "ev_ee_audit_10312",
+      "occurredAt": "2026-12-14T03:05:09Z",
+      "recordedAt": "2026-12-14T06:10:00Z",
+      "principal": {
+        "type": "user",
+        "id": "user:1002",
+        "username": "alice",
+        "displayName": "Alice Zhang",
+        "department": "Platform",
+        "authMethod": "token",
+        "sourceIp": "10.20.0.31",
+        "tokenId": "42",
+        "client": "dsh-local-ext"
+      },
+      "action": {
+        "category": "tool_execution",
+        "verb": "local.call"
+      },
+      "tool": {
+        "name": "local:acme/legacy-oa/invoice.read",
+        "extension": "acme/legacy-oa",
+        "target": "invoice.read",
+        "version": "1.4.0",
+        "sandboxMode": "not-applicable",
+        "approvalPolicy": "not-applicable"
+      },
+      "parameters": {
+        "redacted": true,
+        "summary": "Local extension self-reported summary (POST /api/local/audit, weak guarantee); dsh-ee audit_logs.detail filtered by allowlist: kept 6 of 6 field(s). No tokens, passwords, cookies, raw arguments, or free-text notes are copied.",
+        "source": "platform_record",
+        "values": {
+          "version": "1.4.0",
+          "tool": "invoice.read",
+          "ok": true,
+          "duration_ms": 842,
+          "reported": "local",
+          "harness": "dsh"
+        }
+      },
+      "result": {
+        "status": "success",
+        "durationMs": 842
+      },
+      "approval": {
+        "required": false,
+        "policy": "not-applicable",
+        "decision": "not-required"
+      },
+      "resource": {
+        "type": "local-extension",
+        "id": "acme/legacy-oa"
+      },
+      "source": {
+        "system": "dsh-ee",
+        "component": "api/local",
+        "productVersion": "0.1.0-synthetic",
+        "recordType": "audit_log",
+        "recordId": "10312",
+        "collectedAt": "2026-12-14T06:10:00Z"
+      },
+      "retention": {
+        "class": "audit-evidence",
+        "retainUntil": "2029-12-13T06:10:00Z",
+        "legalHold": false
+      },
+      "integrity": {
+        "seq": 5,
+        "prevHash": "375599157e45ae8c748f98433f90a9ba512b32280eedb7f9870a2cf43d454dbd",
+        "hash": "e0bc9c18ac393155422f216ebeee309633eedd873f79702bc43efbc4b4407943"
+      }
+    },
+    {
+      "eventId": "ev_ee_audit_10318",
+      "occurredAt": "2026-12-14T03:07:20Z",
+      "recordedAt": "2026-12-14T06:10:00Z",
+      "principal": {
+        "type": "user",
+        "id": "user:1002",
+        "username": "alice",
+        "displayName": "Alice Zhang",
+        "department": "Platform",
+        "authMethod": "token",
+        "sourceIp": "10.20.0.31",
+        "tokenId": "42",
+        "client": "dsh-local-ext"
+      },
+      "action": {
+        "category": "tool_execution",
+        "verb": "local.call"
+      },
+      "tool": {
+        "name": "local:acme/legacy-oa/invoice.write",
+        "extension": "acme/legacy-oa",
+        "target": "invoice.write",
+        "version": "1.4.0",
+        "sandboxMode": "not-applicable",
+        "approvalPolicy": "not-applicable"
+      },
+      "parameters": {
+        "redacted": true,
+        "summary": "Local extension self-reported summary (POST /api/local/audit, weak guarantee); dsh-ee audit_logs.detail filtered by allowlist: kept 7 of 7 field(s). No tokens, passwords, cookies, raw arguments, or free-text notes are copied.",
+        "source": "platform_record",
+        "values": {
+          "version": "1.4.0",
+          "tool": "invoice.write",
+          "ok": false,
+          "duration_ms": 75,
+          "reported": "local",
+          "harness": "dsh",
+          "code": "upstream_error"
+        }
+      },
+      "result": {
+        "status": "failure",
+        "durationMs": 75,
+        "errorCode": "upstream_error"
+      },
+      "approval": {
+        "required": false,
+        "policy": "not-applicable",
+        "decision": "not-required"
+      },
+      "resource": {
+        "type": "local-extension",
+        "id": "acme/legacy-oa"
+      },
+      "source": {
+        "system": "dsh-ee",
+        "component": "api/local",
+        "productVersion": "0.1.0-synthetic",
+        "recordType": "audit_log",
+        "recordId": "10318",
+        "collectedAt": "2026-12-14T06:10:00Z"
+      },
+      "retention": {
+        "class": "audit-evidence",
+        "retainUntil": "2029-12-13T06:10:00Z",
+        "legalHold": false
+      },
+      "integrity": {
+        "seq": 6,
+        "prevHash": "e0bc9c18ac393155422f216ebeee309633eedd873f79702bc43efbc4b4407943",
+        "hash": "c6ca6b8591ae4b4bbc503615a69220d28a571865be2eaddf836092dea0841cef"
+      }
+    },
+    {
+      "eventId": "ev_ee_audit_10342",
+      "occurredAt": "2026-12-14T04:00:00Z",
+      "recordedAt": "2026-12-14T06:10:00Z",
+      "principal": {
+        "type": "agent",
+        "id": "user:2001",
+        "username": "bob",
+        "displayName": "Bob Li",
+        "department": "Security",
+        "authMethod": "token",
+        "sourceIp": "10.20.0.22",
+        "tokenId": "77",
+        "client": "dsh-agent"
+      },
+      "action": {
+        "category": "identity_management",
+        "verb": "user.roles"
+      },
+      "tool": {
+        "name": "ee_users"
+      },
+      "parameters": {
+        "redacted": true,
+        "summary": "dsh-ee audit_logs.detail filtered by allowlist: kept 2 of 3 field(s); 1 non-allowlisted field(s) omitted. No tokens, passwords, cookies, raw arguments, or free-text notes are copied.",
+        "source": "platform_record",
+        "values": {
+          "tool": "ee_users",
+          "roles": [
+            "auditor"
+          ]
+        }
+      },
+      "result": {
+        "status": "unknown"
+      },
+      "approval": {
+        "required": false,
+        "policy": "not-applicable",
+        "decision": "not-required"
+      },
+      "resource": {
+        "type": "user",
+        "id": "dave"
+      },
+      "source": {
+        "system": "dsh-ee",
+        "component": "api/admin",
+        "productVersion": "0.1.0-synthetic",
+        "recordType": "audit_log",
+        "recordId": "10342",
+        "collectedAt": "2026-12-14T06:10:00Z"
+      },
+      "retention": {
+        "class": "audit-evidence",
+        "retainUntil": "2029-12-13T06:10:00Z",
+        "legalHold": false
+      },
+      "integrity": {
+        "seq": 7,
+        "prevHash": "c6ca6b8591ae4b4bbc503615a69220d28a571865be2eaddf836092dea0841cef",
+        "hash": "607b8113ffa1912c0ea6f62224f1e281b1e9e921fb12734104e4dcbdde82f5d8"
+      }
+    },
+    {
+      "eventId": "ev_ee_audit_10355",
+      "occurredAt": "2026-12-14T05:10:00Z",
+      "recordedAt": "2026-12-14T06:10:00Z",
+      "principal": {
+        "type": "user",
+        "id": "user:2001",
+        "username": "bob",
+        "displayName": "Bob Li",
+        "department": "Security",
+        "sourceIp": "10.20.0.22",
+        "client": "web"
+      },
+      "action": {
+        "category": "configuration",
+        "verb": "connection.tool"
+      },
+      "tool": null,
+      "parameters": {
+        "redacted": true,
+        "summary": "dsh-ee audit_logs.detail filtered by allowlist: kept 2 of 2 field(s). No tokens, passwords, cookies, raw arguments, or free-text notes are copied.",
+        "source": "platform_record",
+        "values": {
+          "enabled": true,
+          "roles": [
+            "sales"
+          ]
+        }
+      },
+      "result": {
+        "status": "unknown"
+      },
+      "approval": {
+        "required": false,
+        "policy": "not-applicable",
+        "decision": "not-required"
+      },
+      "resource": {
+        "type": "connection-tool",
+        "id": "crm__search"
+      },
+      "source": {
+        "system": "dsh-ee",
+        "component": "api/admin",
+        "productVersion": "0.1.0-synthetic",
+        "recordType": "audit_log",
+        "recordId": "10355",
+        "collectedAt": "2026-12-14T06:10:00Z"
+      },
+      "retention": {
+        "class": "audit-evidence",
+        "retainUntil": "2029-12-13T06:10:00Z",
+        "legalHold": false
+      },
+      "integrity": {
+        "seq": 8,
+        "prevHash": "607b8113ffa1912c0ea6f62224f1e281b1e9e921fb12734104e4dcbdde82f5d8",
+        "hash": "b35259a9f558aae12600d1a5d3bdbcc66e8907ee5f48abc95c1254fb9b936ce5"
+      }
+    },
+    {
+      "eventId": "ev_ee_audit_10360",
+      "occurredAt": "2026-12-14T05:30:00Z",
+      "recordedAt": "2026-12-14T06:10:00Z",
+      "principal": {
+        "type": "system",
+        "id": "system"
+      },
+      "action": {
+        "category": "configuration",
+        "verb": "dsh_release.mirror_failed"
+      },
+      "tool": null,
+      "parameters": {
+        "redacted": true,
+        "summary": "dsh-ee audit_logs.detail filtered by allowlist: kept 1 of 1 field(s). No tokens, passwords, cookies, raw arguments, or free-text notes are copied.",
+        "source": "platform_record",
+        "values": {
+          "version": "0.3.0-rc.2"
+        }
+      },
+      "result": {
+        "status": "failure"
+      },
+      "approval": {
+        "required": false,
+        "policy": "not-applicable",
+        "decision": "not-required"
+      },
+      "resource": {
+        "type": "dsh-release",
+        "id": "dsh/linux/dsh-0.3.0-rc.2.tar.gz"
+      },
+      "source": {
+        "system": "dsh-ee",
+        "component": "api/admin",
+        "productVersion": "0.1.0-synthetic",
+        "recordType": "audit_log",
+        "recordId": "10360",
+        "collectedAt": "2026-12-14T06:10:00Z"
+      },
+      "retention": {
+        "class": "audit-evidence",
+        "retainUntil": "2029-12-13T06:10:00Z",
+        "legalHold": false
+      },
+      "integrity": {
+        "seq": 9,
+        "prevHash": "b35259a9f558aae12600d1a5d3bdbcc66e8907ee5f48abc95c1254fb9b936ce5",
+        "hash": "46e4bf7a56abba42d97f61fed801361952362dac213eacf17a3ffbb50827ef28"
+      }
+    },
+    {
+      "eventId": "ev_ee_audit_10365",
+      "occurredAt": "2026-12-14T05:45:00Z",
+      "recordedAt": "2026-12-14T06:10:00Z",
+      "principal": {
+        "type": "service",
+        "id": "user:9001",
+        "username": "recovery-cli",
+        "authMethod": "cli"
+      },
+      "action": {
+        "category": "admin_recovery",
+        "verb": "admin.recover"
+      },
+      "tool": null,
+      "parameters": {
+        "redacted": true,
+        "summary": "dsh-ee audit_logs.detail is empty; no parameters or secrets are recorded.",
+        "source": "platform_record"
+      },
+      "result": {
+        "status": "unknown"
+      },
+      "approval": {
+        "required": false,
+        "policy": "not-applicable",
+        "decision": "not-required"
+      },
+      "resource": {
+        "type": "admin-recovery",
+        "id": "ops-recovery"
+      },
+      "source": {
+        "system": "dsh-ee",
+        "component": "api/admin",
+        "productVersion": "0.1.0-synthetic",
+        "recordType": "audit_log",
+        "recordId": "10365",
+        "collectedAt": "2026-12-14T06:10:00Z"
+      },
+      "retention": {
+        "class": "audit-evidence",
+        "retainUntil": "2029-12-13T06:10:00Z",
+        "legalHold": false
+      },
+      "integrity": {
+        "seq": 10,
+        "prevHash": "46e4bf7a56abba42d97f61fed801361952362dac213eacf17a3ffbb50827ef28",
+        "hash": "a886a8448f1999a92ee244cb41604d21629bb05be76561c41f863b05240272d4"
+      }
+    },
+    {
+      "eventId": "ev_ee_audit_10370",
+      "occurredAt": "2026-12-14T05:50:00Z",
+      "recordedAt": "2026-12-14T06:10:00Z",
+      "principal": {
+        "type": "user",
+        "id": "user:2001",
+        "username": "bob",
+        "displayName": "Bob Li",
+        "department": "Security",
+        "sourceIp": "10.20.0.22",
+        "client": "web"
+      },
+      "action": {
+        "category": "configuration",
+        "verb": "settings.update"
+      },
+      "tool": null,
+      "parameters": {
+        "redacted": true,
+        "summary": "dsh-ee audit_logs.detail is empty; no parameters or secrets are recorded.",
+        "source": "platform_record"
+      },
+      "result": {
+        "status": "unknown"
+      },
+      "approval": {
+        "required": false,
+        "policy": "not-applicable",
+        "decision": "not-required"
+      },
+      "source": {
+        "system": "dsh-ee",
+        "component": "api/admin",
+        "productVersion": "0.1.0-synthetic",
+        "recordType": "audit_log",
+        "recordId": "10370",
+        "collectedAt": "2026-12-14T06:10:00Z"
+      },
+      "retention": {
+        "class": "audit-evidence",
+        "retainUntil": "2029-12-13T06:10:00Z",
+        "legalHold": false
+      },
+      "integrity": {
+        "seq": 11,
+        "prevHash": "a886a8448f1999a92ee244cb41604d21629bb05be76561c41f863b05240272d4",
+        "hash": "0dc8587c8cb5a23af92fe66dbbb87bc42764440bea5828f83c34122ddba70642"
+      }
+    }
+  ],
+  "controlCoverage": [
+    {
+      "framework": "dengbao",
+      "controlId": "8.1.4.3 a)",
+      "eventIds": [
+        "ev_ee_audit_10231",
+        "ev_ee_audit_10236",
+        "ev_ee_audit_10254",
+        "ev_ee_audit_10277",
+        "ev_ee_audit_10288",
+        "ev_ee_audit_10312",
+        "ev_ee_audit_10318",
+        "ev_ee_audit_10342",
+        "ev_ee_audit_10355",
+        "ev_ee_audit_10360",
+        "ev_ee_audit_10365",
+        "ev_ee_audit_10370"
+      ],
+      "note": "dsh-ee control-plane audit records mapped to evidence events; events whose action fell back to category \"other\" are excluded from this row. Reviewer must confirm scope."
+    },
+    {
+      "framework": "dengbao",
+      "controlId": "8.1.4.3 b)",
+      "eventIds": [
+        "ev_ee_audit_10231",
+        "ev_ee_audit_10236",
+        "ev_ee_audit_10254",
+        "ev_ee_audit_10277",
+        "ev_ee_audit_10288",
+        "ev_ee_audit_10312",
+        "ev_ee_audit_10318",
+        "ev_ee_audit_10342",
+        "ev_ee_audit_10355",
+        "ev_ee_audit_10360",
+        "ev_ee_audit_10365",
+        "ev_ee_audit_10370"
+      ],
+      "note": "Audit record content (who/when/action/target/result-derived) for every event in this pack."
+    },
+    {
+      "framework": "dengbao",
+      "controlId": "8.1.7.3 b)",
+      "eventIds": [
+        "ev_ee_audit_10277",
+        "ev_ee_audit_10288"
+      ],
+      "note": "Approval / change-control records (review.* and request approve/reject actions) present in this export."
+    },
+    {
+      "framework": "iso27001",
+      "controlId": "A.8.15",
+      "eventIds": [
+        "ev_ee_audit_10231",
+        "ev_ee_audit_10236",
+        "ev_ee_audit_10254",
+        "ev_ee_audit_10277",
+        "ev_ee_audit_10288",
+        "ev_ee_audit_10312",
+        "ev_ee_audit_10318",
+        "ev_ee_audit_10342",
+        "ev_ee_audit_10355",
+        "ev_ee_audit_10360",
+        "ev_ee_audit_10365",
+        "ev_ee_audit_10370"
+      ],
+      "note": "All events in this dsh-ee-only export are log/audit records."
+    },
+    {
+      "framework": "iso27001",
+      "controlId": "A.8.32",
+      "eventIds": [
+        "ev_ee_audit_10277",
+        "ev_ee_audit_10288"
+      ],
+      "note": "Change/approval records present in this export."
+    },
+    {
+      "framework": "soc2",
+      "controlId": "CC7.2",
+      "eventIds": [
+        "ev_ee_audit_10231",
+        "ev_ee_audit_10236",
+        "ev_ee_audit_10254",
+        "ev_ee_audit_10277",
+        "ev_ee_audit_10288",
+        "ev_ee_audit_10312",
+        "ev_ee_audit_10318",
+        "ev_ee_audit_10342",
+        "ev_ee_audit_10355",
+        "ev_ee_audit_10360",
+        "ev_ee_audit_10365",
+        "ev_ee_audit_10370"
+      ],
+      "note": "Collector-proposed monitoring/audit evidence mapping; reviewer must confirm."
+    },
+    {
+      "framework": "soc2",
+      "controlId": "CC8.1",
+      "eventIds": [
+        "ev_ee_audit_10277",
+        "ev_ee_audit_10288"
+      ],
+      "note": "Change/approval records present in this export."
+    }
+  ],
+  "limitations": [
+    "SYNTHETIC LAB DATA ONLY: all principals, hosts, ids and events are fictional; no customer data, real tokens, or production logs are included.",
+    "TEMPLATE, NOT A CERTIFICATION: this pack is an evidence-preparation example; it is not a 等保测评 conclusion, ISO 27001 certification, SOC 2 report, or legal opinion.",
+    "NOT A CERTIFICATION: this pack is an evidence artifact, not a 等保测评 conclusion, ISO 27001 certification, SOC 2 report, or legal opinion; it does not establish compliance and must be reviewed by the assessment team.",
+    "AUTH MODE: this export used web session cookie (dsh_ee_session); credential values are never stored in the pack or logs. dsh-ee main registers GET /api/admin/audit as a web-session route (requireUser + audit.view) and does not accept Authorization: Bearer on that route (verified against commit 8036b15, 2026-11-25); Bearer only works with a gateway/fork/newer deployment that accepts it.",
+    "SIGNING KEY: an ephemeral Ed25519 key pair was generated in memory for this run and was not persisted; the public key is embedded only for offline verification. Production exports MUST use --signing-key (DSH_EE_AUDIT_SIGNING_KEY) with protected key custody, and verifiers must pin the trusted public key out of band.",
+    "SCOPE: source is dsh-ee control-plane audit_logs read via GET /api/admin/audit only. DSH host approval/session events, endpoint/EDR telemetry, network logs, application data, and organisational/HR/physical controls are not included in this export.",
+    "EXPORT-TIME INTEGRITY ONLY: the SHA-256 event chain and Ed25519 signature were computed at export time and prove only that this pack has not changed since export. They do not prove that source records were authentic, complete, or unaltered in the dsh-ee database.",
+    "SOURCE GAPS: dsh-ee audit_logs has no explicit outcome column, no request_id/trace_id, no source-side hash chain/HMAC/WORM/external anchor, no retention field, and audit writes fail open (only logged) while POST /api/local/audit is a weak-reporting local-extension call; missing events and unprovable causality are possible. Monitor audit-write failures and retain DB backups.",
+    "OUTCOME DERIVATION: result.status is collector-derived, not a source fact. In this export 3 event(s) were derived success, 3 failure, 1 denied, 5 unknown. \"unknown\" (5) means dsh-ee recorded no outcome evidence and MUST NOT be read as success.",
+    "DERIVED FIELDS: action.category, outcome, approval mapping, principal type/authMethod, resource.type, source.component, and controlCoverage are collector-derived from action names/fields per schema/source-field-mapping.yaml; reviewer must confirm them. Unmapped actions fall back to category \"other\".",
+    "ANONYMOUS/PLACEHOLDER PRINCIPALS: 2 event(s) had no actor_id (e.g., failed logins, system jobs, some token/service actions) and 1 used a documented placeholder id such as \"anonymous\", \"system\", \"service:token:<id>\", \"agent:anonymous\", or \"local:unrecorded\"; these placeholders are not verified human identities.",
+    "SOURCE FIELD GAPS: actor_name missing in 1; actor_display_name missing in 3; actor_department missing in 3; ip missing in 2; client missing in 2; target missing in 1 (resource omitted); token_id absent in 9; detail absent/empty in 2. No missing source value was fabricated; omitted fields are absent in the events.",
+    "DETAIL REDACTION: detail is allowlist-filtered (kept 24 of 29 field(s) across 12 record(s)); 5 non-allowlisted field(s) in 5 record(s) were omitted, along with 0 allowlisted field(s) whose value was null/invalid/oversized. Dropped field names/values are never copied into this pack. Free-text notes/reasons and raw arguments are not included; target and IP are retained as recorded and must be handled as confidential.",
+    "SOURCE TRUNCATION: dsh-ee truncates actor_name 64, target 255, ip 64 and client 128 runes at write time; overlong values are permanently lost before export.",
+    "QUERY-TIME JOIN VALUES: actor_display_name and actor_department are read from the users table at query time and may not reflect the values at event time.",
+    "IP CAVEAT: sourceIp is recorded as observed by dsh-ee; with a loopback/private peer dsh-ee takes the last X-Forwarded-For hop, so reverse-proxy misconfiguration can record the proxy IP. sourceIp is not independently validated by this collector.",
+    "CLOCK TRUST: timestamps rely on source and collector host clocks/NTP and are normalized to UTC RFC 3339 at millisecond precision (sub-millisecond source precision is truncated). No independent time attestation is included.",
+    "FILTERS: server-side/local filter parameters were since=2026-12-14T00:00:00Z. The exported events are only the matching subset; other audit records may exist outside the window/filters.",
+    "DATA HANDLING: this pack contains audit records (usernames, IPs, targets, identifiers) from the configured dsh-ee instance; handle it per its classification, do not publish it, and apply the stated retention/disposal policy.",
+    "CONTROL COVERAGE: controlCoverage is a collector-proposed mapping from event categories to control IDs; it is not an assessment conclusion and must be reviewed against the organisation scope/SoA."
+  ]
+}

@@ -2,7 +2,7 @@
 
 > 对应 schema：[audit-evidence-pack.schema.json](../schema/audit-evidence-pack.schema.json)（v0.1.0）
 > 机器可读映射：[source-field-mapping.yaml](../schema/source-field-mapping.yaml)（`validate.mjs` 会校验其覆盖度与字段路径）
-> 事实来源：2026-12-14 取数；dsh-ee `docs/architecture.md` §6、`docs/operations.md` §7/§12、`server/internal/store/audit.go`、`server/internal/api/{audit,local_ext,routes}.go`；DSH `dsh-v0.3.0-rc.2` 的 `approval.md`、`user-approval/README.md`、`session.md`、`persistence.md`、`session-log-export/README.md`。
+> 事实来源：2026-12-14 取数；2026-12-15 复核 dsh-ee main @ `8036b15`（2026-11-25）：`docs/architecture.md` §6、`docs/operations.md` §7/§12、`server/internal/store/audit.go`、`server/internal/api/{audit,local_ext,routes,auth,connections}.go`；DSH `dsh-v0.3.0-rc.2` 的 `approval.md`、`user-approval/README.md`、`session.md`、`persistence.md`、`session-log-export/README.md`。
 > **边界**：模板与方法学，不是认证结论；示例为合成数据。
 
 ## 1. 总览：两条源记录 → 一个规范化事件
@@ -15,7 +15,7 @@ DSH session event   ───┘        ▲                                     
                         collector 补全（chain/signature/retention/export）┘
 ```
 
-- **dsh-ee side**：`audit_logs` 是数据库行，字段见 §2；`GET /api/admin/audit` 只读分页查询（需 `audit.view`），limit 上限 200，按 `id` 倒序、`before` 翻页，`since`/`until` 用 RFC 3339；响应 `{"logs":[…]}`，无总数与 next cursor。
+- **dsh-ee side**：`audit_logs` 是数据库行，字段见 §2；`GET /api/admin/audit` 只读分页查询（`prm` = 网页会话 + `audit.view`，详见 §2.5），limit 上限 200（<=0 或 >200 回落 50），按 `id` 倒序、`before` 翻页，`since`/`until` 用 RFC 3339（since 闭、until 开）；响应 `{"logs":[…]}`，无总数与 next cursor。
 - **DSH side**：审批是会话日志中的 log-only 事件对 `approval/asked` + `approval/decided`，按 `ApprovalRequestId`（`data.id`）配对；事件形如 `{type, seq, time, data}`；参数不在审批事件中，需按 `callId` 关联会话里的工具调用/结果。
 - **规范化**：统一成 `eventId / occurredAt / principal / action / tool / parameters / result / approval / source / integrity / retention`，由采集器补全 `integrity`、`retention`、`export` 等字段并在 `limitations` 披露来源限制。
 
@@ -32,7 +32,7 @@ type AuditLog struct {
     Target    string         `json:"target"`
     Detail    map[string]any `json:"detail"`
     IP        string         `json:"ip"`
-    Via       string         `json:"via"`      // user | token | agent | system | cli（默认 web）
+    Via       string         `json:"via"`      // web（默认）| token | agent | system | cli | client_credentials；旧别名 user
     TokenID   *int64         `json:"token_id"`
     Client    string         `json:"client"`
     CreatedAt time.Time      `json:"created_at"`
@@ -49,32 +49,36 @@ type AuditLog struct {
 | 源字段 | 证据事件落点 | 规则 / 注意 |
 |---|---|---|
 | `id` | `source.recordId`、`eventId` | `eventId = ev_ee_audit_<id>`（如 `ev_ee_audit_10231`）；稳定、可复算 |
-| `created_at` | `occurredAt`、`recordedAt` | `occurredAt` = 源时间转 UTC RFC 3339；`recordedAt` = 采集落盘时间 |
-| `actor_id` | `principal.id` | `user:<actor_id>`；为空时按 `via` 设为 `system`/`service` |
+| `created_at` | `occurredAt`、`recordedAt` | `occurredAt` = 源时间转 UTC RFC 3339（毫秒精度，丢弃亚毫秒）；`recordedAt` = 导出时间 `generatedAt`；缺失/非法严格失败 |
+| `actor_id` | `principal.id` | 非空 → `user:<actor_id>`（type 由 via 决定：web/token→user、agent→agent、system→system、cli/client_credentials→service）；为空 → 文档化占位（`anonymous`、`system`、`service:token:<id>`、`service:cli`、`agent:anonymous` 等），计入 limitations |
 | `actor_name` | `principal.username` | 原始用户名；为空不臆造 |
 | `actor_display_name` | `principal.displayName` | 查询联表值（当前显示名），仅展示/核对 |
 | `actor_department` | `principal.department` | 同上（当前部门） |
-| `action` | `action.verb`、`action.category` | `verb` 原值；`category` 按 `actionCategories` 前缀表，未命中 `other` |
-| `target` | `resource.id`（+ `resource.type`） | `local.call` 的 `target` 形如 `local:<extension>`，拆出 `tool.extension` 与 `tool.name` |
-| `detail` | `parameters.values`、`tool.name`、`result.*`、`parameters.summary` | **仅 allowlist**：`tool`、`ok`、`duration_ms`、`code`、`version`、`harness`、`reported` 等；不得含密钥/令牌/密码/完整业务参数 |
+| `action` | `action.verb`、`action.category` | `verb` 原值（须匹配 schema pattern，否则严格失败）；`category` 按 `actionCategories` override > 最长前缀，未命中 `other` 并计数；`review.*` 与 `access/connection.request_(approve|reject)` 同时映射 approval |
+| `target` | `resource.id`（+ `resource.type`） | `resource.type` 按 action 前缀派生（见 §2.6）；为空省略 resource 并计数；`local.call` 的 `target` 形如 `local:<extension>`，拆出 `tool.extension` 与 `tool.name=local:<extension>/<tool>` |
+| `detail` | `parameters.values`、`tool.name`、`result.*`、`parameters.summary` | **仅 allowlist**：`tool, ok, duration_ms, code, version, harness, reported, package, role, roles, enabled, status, via, source, provider, mode, op, count, size, rows`；其余（`note/reason/title/args/before/after/ids/...`）全部丢弃，只回填 kept/dropped 计数，不回显 key/value；`parameters.redacted=true`、`source=platform_record` |
 | `ip` | `principal.sourceIp` | 仅当直连对端是回环/内网时取 XFF 最后一跳；反代错配会记成代理 IP |
-| `via` | `principal.type`、`principal.authMethod`、`tool.name` | `user`→user；`token`→user/service + authMethod=token；`agent`→agent（`detail.tool`→`tool.name`）；`system`→system；`cli`→service + authMethod=cli |
-| `token_id` | `principal.tokenId` | 仅 ID，不含令牌明文/哈希 |
+| `via` | `principal.type`、`principal.authMethod`、`tool.name` | 实际值：`web`（及旧别名 `user`）→user（无 actor_id 则 unknown/anonymous）；`token`→user/service + `authMethod=token`；`agent`→agent + `authMethod=token`（`detail.tool`→`tool.name`）；`system`→system；`cli`→service + `authMethod=cli`；`client_credentials`→service；未知/缺失→仅按 actor_id/token_id 回退并计数。仅 `auth.*` 可用 `detail.source`/`detail.via` 推导 `authMethod` |
+| `token_id` | `principal.tokenId` | 仅数字 ID 字符串（无 `tok_` 前缀），不含令牌明文/哈希；为空省略 |
 | `client` | `principal.client` | `X-DshEE-Client` 或 Agent 工具名；客户端可伪造，不能单独作强归属 |
-| `outcome`（源不存在） | `result.status` | **推导**：`auth.login_failed`→failure；`*_failed`/`deny`/`reject`→failure/denied；`local.call` 的 `detail.ok`；无法判定→`unknown`（禁止默认 success） |
+| `outcome`（源不存在） | `result.status` | **推导**（见 §2.7）：`local.call` 取 `detail.ok`；名含 `failed/failure`→failure；含 `deny/denied/reject/rejected`→denied；显式成功动作→success；`unavailable`/`cancel*` 对应枚举；其余一律 `unknown`（禁止默认 success，unknown 计数并披露） |
 
 ### 2.3 `via` 与特殊动作
 
 | `via` / 动作 | 证据里的处理 | 来源证据 |
 |---|---|---|
 | `via=agent` | `principal.type=agent`；`detail.tool` → `tool.name`；`client` 保留；`principal.authMethod=token`（经令牌代操作） | `audit.go`：`a.Via="agent"; a.Client=info.Principal.Client; a.Detail={"tool": info.Tool}` |
-| `local.call` | `action.category=tool_execution`、`verb=local.call`；`tool.name=local:<ext>/<tool>`；`parameters.values={version,tool,ok,duration_ms,reported,harness}`；`result.status` 来自 `ok`；`durationMs` 来自 `duration_ms`；**弱保证**：本机进程可不问/不报 | `local_ext.go` 注释与 `handleLocalAudit` |
-| `admin.recover` | `action.category=admin_recovery`；`principal` 为 system/service + `authMethod=cli`；`detail` 可能含 `via=cli`；审计写入失败时账号仍创建（须人工记录） | `cli.md`、`operations.md` §10、`access-control.md` §6 |
-| `review.approve` / `review.reject` | `category=change_control`；`approval.required=true`、`decision=approved/rejected`、`approvalId=audit:<id>`、`decidedBy=user:<actor_id>`；`resource` = 包/目标 | `audit.go` 动作常量、`operations.md` §6 |
-| `auth.login` / `auth.login_failed` | `category=authentication`；失败由 action 名判定；成功/失败均写审计；5 次失败锁 15 分钟 | `architecture.md` §5.1、`metrics` |
-| `connection.tool` | 可归 `tool_execution` 或 `data_access`（在 SoA 中固定口径）；连接调用另见 `connection_calls` | `architecture.md` §6 |
+| `via=web`（含旧 `user`） | 正常网页会话（`InsertAudit` 默认 `via=web`）；actor_id 存在 → type=user；失败登录等 actor_id 为空 → type=unknown/id=anonymous，保留 username | `store/audit.go:InsertAudit`、`audit.go:auditAs` |
+| `via=token` / `client_credentials` | token：actor_id 存在 → user，否则 service；`authMethod=token`；`client_credentials`：service（如 `client.issue`），不臆造 authMethod | `audit.go:auditAs/auditToken`、`clients.go:205` |
+| `local.call` | `action.category=tool_execution`、`verb=local.call`；`tool.name=local:<ext>/<tool>`、`tool.extension/version/target`；`parameters.values` 来自 allowlist；`result.status` 来自 `ok`、`durationMs` 来自 `duration_ms`、`errorCode` 来自 `code`；**弱保证**：本机进程可不问/不报 | `local_ext.go:135-157`、`audit.go:auditAs` |
+| `admin.recover` | `action.category=admin_recovery`；`via=cli` → type=service + `authMethod=cli`（id 仍为 `user:<actor_id>`，因为审计记录带新账号 ID）；`detail` 通常为空；审计写入失败时账号仍创建（须人工记录） | `admin_policy.go:631`、`cli.md`、`operations.md` §10、`access-control.md` §6 |
+| `review.approve` / `review.reject` | `category=change_control`；`approval.required=true`、`decision=approved/rejected`、`approvalId=audit:<id>`、`decidedBy=主体现有 id`、`decidedAt=occurredAt`；`resource` = 目标（`review-target`）；`result.status` 为 success/denied；自由文本 `note` 不入包 | `catalog.go:522-524`、`hub.go:1363-1365/1428-1430`、`audit.go` 动作常量 |
+| `access.request_approve/reject`、`connection.request_approve/reject` | 同审批决定映射（approved/rejected；result success/denied）；`access.*` 归 change_control、`connection.*` 归 data_access | `access.go:412-414`、`feishu_notify.go:774` |
+| `auth.login` / `auth.login_failed` | `category=authentication`；`auth.login`→success、`auth.login_failed`→failure；成功/失败均写审计；5 次失败锁 15 分钟；`authMethod` 由 `detail.source`/`detail.via` 推导（local→password、ldap、oidc） | `auth.go:280-298`、`oidc.go:725`、`architecture.md` §5.1 |
+| `connection.tool` | 源码记录的是启用/停用连接器工具及角色范围（`detail={enabled,roles}`），**不是工具调用**；映射 `category=configuration`、`tool=null`、`resource={type:'connection-tool', id:target}`。如某部署确有以该动作记调用，请在 SoA 单列并更新映射 | `connections.go:769` |
+| `dsh_release.mirror_failed` 等失败动作 | 名含 `failed` → `result.status=failure`；`category` 按前缀（如 configuration） | `audit.go` 动作常量、`dsh_release.*` 调用 |
 
-> 完整前缀表与 override 见 [source-field-mapping.yaml](../schema/source-field-mapping.yaml) 的 `actionCategories`。`review.approve/reject`、`connection.tool`、`app_data.export`、`app.import` 有 override。
+> 完整前缀表与 override 见 [source-field-mapping.yaml](../schema/source-field-mapping.yaml) 的 `actionCategories`。`review.approve/reject`、`access/connection.request_(approve|reject)`、`connection.tool`、`app_data.export`、`app.import` 有 override。
 
 ### 2.4 dsh-ee 侧缺口（不得用证据包掩盖）
 
@@ -86,6 +90,35 @@ type AuditLog struct {
 6. **查询本身不留痕**：无"谁查看了审计"记录；审计员独立性靠 RBAC 与组织流程。
 7. **截断**：`actor_name` 64 / `target` 255 / `client` 128 runes。
 8. **联表字段是当前值**：`actor_display_name`、`actor_department` 可能晚于事件时点。
+9. **认证缺口**：`GET /api/admin/audit` 在 main 上是网页会话 + `audit.view` 专属（`routes.go:464` 的 `prm`），**该路由不接受 Bearer**；纯令牌自动化不可用。cookie 用法与 Bearer 假设见 §2.5 与 [audit-export.md](audit-export.md) §2.1。
+10. **`via` 与动作目录漂移**：旧文档/示例写 `via=user`，源码实际默认 `web`，另有 `client_credentials`；`actionCategories` 是版本快照，新动作会落入 `other`。本仓已在 `source-field-mapping.yaml` 修正并披露。
+11. **`connection.tool` 语义**：实际是工具开关/角色范围配置，不是执行；旧映射的可选 `tool_execution` 口径已在 2026-12-15 修正为 `configuration`。
+12. **自由文本不入包**：`note/reason` 等审计文本可含敏感信息，默认完全丢弃（仅计数）；需要时按取证授权单独留存 restricted 原件，不要放宽默认 allowlist。
+
+### 2.5 认证现实与采集器假设（2026-12-15 复核）
+
+- `GET /api/admin/audit` 注册为 `prm("GET /api/admin/audit", s.handleListAudit, rbac.AuditView)`（`routes.go:464`）。`prm` = `requireUser`（`auth.go:428`）+ `requirePerm`；`requireUser` 只读 `dsh_ee_session` cookie（`auth.go:22`），没有 cookie 时仅接受 `ee_emb_` 嵌入会话（权限受限，无法通过 `audit.view`）。
+- 因此**原版 main 的审计查询不是 Bearer API**。`docs/audit-export.md` 中记录的 `--token`/`DSH_EE_TOKEN` 是对“网关/分支/后续版本接受 Bearer”的显式假设；对原版 main 会返回 401（退出码 3）。真实采集请用 `--cookie`/`DSH_EE_COOKIE`（授权 `audit.view` 会话的 `dsh_ee_session`）。
+- 采集器绝不打印或落盘 cookie/token；拒绝重定向；不实现登录/令牌签发；不修改 dsh-ee。
+
+### 2.6 `resource.type` 与 `source.component` 派生
+
+`resource.type` 由 action 前缀/精确项派生（collector 元数据，不是源字段）：`auth.`→`user`、`user.`→`user`、`role.`→`role`、`permission.`→`permission`、`menu.`→`menu`、`ldap.`→`ldap-config`、`oidc.`→`oidc-config`、`token.`→`token`、`npm_token.`→`npm-token`、`client.`→`api-client`、`embed.`→`embed-app`、`admin.`→`admin-recovery`、`review.`→`review-target`、`access.`→`access-request`、`package.`→`package`、`upstream.`→`upstream`、`asset.`→`asset`、`dsh_release.`→`dsh-release`、`provider.`→`provider`、`model.`→`model`、`key.`→`api-key`、`settings.`→`setting`、`brand.`→`brand`、`connect.`→`connect-package`、`connection.`→`connection`、`connection.tool`→`connection-tool`、`data.`→`data`、`app_data.`→`app-data`、`app.`→`app`、`files.`→`file`、`local.call`→`local-extension`、`runtime.`→`runtime`、`device.`→`device`、`signing_key.`→`signing-key`、`change_request.`→`change-request`、`kb.`→`knowledge-base`、`field.`→`field`、`rule.`→`rule`、`feedback.`→`feedback`、`feishu_chat.`→`feishu-chat`、`dingtalk_chat.`→`dingtalk-chat`；未命中→`audit-target`。`target` 为空时不创建 resource（计数披露）。
+
+`source.component`：`local.call`→`api/local`，其余→`api/admin`。`source.productVersion`：`--product-version`/env → 否则尽力 `GET /healthz` 取 `version` → 否则 `unknown`（披露）；`source.recordType=audit_log`、`collectedAt=recordedAt=generatedAt`、`sourceSeq` 不填。
+
+### 2.7 `result.status` 与 `approval` 推导规则
+
+**结果状态（按顺序判定）**：
+
+1. `action=local.call`：`detail.ok=true`→`success`；`detail.ok=false`→`failure`；缺失/非布尔→`unknown`。
+2. 动作名含独立片段 `failed` / `failure`（如 `auth.login_failed`、`dsh_release.mirror_failed`）→`failure`。
+3. 动作名含独立片段 `deny` / `denied` / `reject` / `rejected`（如 `review.reject`、`embed.deny`、`access.request_reject`）→`denied`。
+4. 源码中仅在成功后写审计的显式动作：`auth.login`、`auth.password_change`、`review.approve`、`access.request_approve`、`connection.request_approve` → `success`。
+5. 动作名含独立片段 `unavailable` / `cancel` / `cancelled` / `canceled` → 对应枚举。
+6. 其余一律 `unknown`（**禁止默认 success**）。`unknown` 数量写入 `limitations`，并声明不得当作成功。
+
+**审批映射**：`review.approve`、`review.reject`、`access.request_approve/reject`、`connection.request_approve/reject` → `approval.required=true`、`approvalId=audit:<id>`、`policy=not-applicable`、`decision=approved|rejected`、`decidedBy=principal.id`、`decidedAt=occurredAt`（不填自由文本 reason）；其余 → `{required:false, policy:'not-applicable', decision:'not-required'}`。`approvalId` 只保证在本包内唯一（源 id 唯一），需与工单/审核记录交叉核对。
 
 ## 3. DSH approval / session 事件 → 证据事件
 
@@ -155,10 +188,25 @@ sha256sum "$DSH_SESSION_JSONL" | tee -a "$OUT/evidence-sha256.txt"
 
 ## 4. dsh-ee 审计采集命令（只读模板）
 
+**首选**：用本仓 CLI（严格映射、分页、脱敏、链/签名、自校验一次完成；详见 [audit-export.md](audit-export.md)）：
+
 ```bash
-# 前置：DSH_EE_BASE、DSH_EE_TOKEN（具备 audit.view 的令牌或管理员会话）、SINCE/UNTIL 为 UTC RFC 3339
+# 原版 dsh-ee main：审计查询只认网页会话 cookie（audit.view）；DSH_EE_COOKIE 从受控环境/secret manager 读取
+node scripts/audit-export.mjs \
+  --base-url "$DSH_EE_BASE" --cookie "$DSH_EE_COOKIE" \
+  --since "$SINCE" --until "$UNTIL" --page-size 200 \
+  --out "$OUT" --signing-key "$AUDIT_SIGNING_KEY"
+node scripts/verify-pack.mjs "$OUT/manifest.json"
+```
+
+手工 curl / SQL 模板（只读；用于核对或没有 Node 的环境）：
+
+```bash
+# 前置：DSH_EE_BASE、DSH_EE_COOKIE（具备 audit.view 的网页会话，值形如 dsh_ee_session=...；禁止写入命令历史/仓库）；
+#       SINCE/UNTIL 为 UTC RFC 3339
+# 注意：dsh-ee main 的 GET /api/admin/audit 不接受 Authorization: Bearer；仅当你的网关/分支支持 Bearer 时改用 Bearer 头
 # 1) 首屏（倒序）
-curl -fsS -H "Authorization: Bearer $DSH_EE_TOKEN" \
+curl -fsS -H "Cookie: $DSH_EE_COOKIE" \
   "$DSH_EE_BASE/api/admin/audit?since=$SINCE&until=$UNTIL&limit=200" \
   -o "$OUT/page-001.json"
 # 2) 以最后一页最小 id 作为 before 继续翻页（脚本循环；limit 最大 200）
@@ -172,7 +220,7 @@ curl -fsS -H "Authorization: Bearer $DSH_EE_TOKEN" \
 - 采集前记录：时间窗（UTC）、采集人、授权单号、源（`/api/admin/audit` 或只读副本）、dsh-ee 版本、limit 与页数。
 - 采集后记录：每页/总文件 `sha256`、条数、首尾 id、采集起止时间；与 `/admin/audit` 页面抽样核对。
 - 审计写入失败或漏记：核查服务日志中的「写审计日志失败」；在 `limitations` 披露。
-- 不导出令牌、Cookie、`.env`、主密钥；示例/仓库不落客户数据。
+- 不导出令牌、Cookie、`.env`、主密钥；示例/仓库不落客户数据；CLI 不打印/不落盘凭据，拒绝重定向。
 
 ## 5. 采集器补全字段（源记录没有）
 
@@ -197,12 +245,16 @@ curl -fsS -H "Authorization: Bearer $DSH_EE_TOKEN" \
 | `ev_ee_audit_10355` | dsh-ee `user.roles` | 身份管理、最小权限/审计员角色变更 |
 
 > 示例中所有主体、主机、IP、ID 均为虚构；`examples/synthetic-export/` 提供 `manifest.json`、`events.jsonl`、`README.txt`、`SHA256SUMS` 的导出形态。
+>
+> CLI 生成的合成导出见 [examples/synthetic-audit-export/](../examples/synthetic-audit-export/)（12 个事件、真实链 + Ed25519 签名；由 `node tools/build-audit-export-example.mjs` 通过本地 mock server 生成）。其中 `auth.login` 用真实源口径 `via=web` + `detail.source=oidc`，`auth.login_failed` 演示匿名占位，`local.call`、review 审批、`via=agent`、`connection.tool`、`admin.recover` 与缺失字段/自由文本丢弃均在包内可查。
 
 ## 7. 验证
 
 ```sh
 node scripts/verify-pack.mjs examples/synthetic-evidence-pack.json
 node scripts/verify-pack.mjs examples/synthetic-export/manifest.json
+node scripts/verify-pack.mjs examples/synthetic-audit-export/manifest.json
+node --test                         # 本地 mock HTTP server + 合成记录（含 CLI 退出码/分页/脱敏/篡改检测）
 node validate.mjs
 ```
 

@@ -1,10 +1,11 @@
 # 审计证据包字段 ↔ dsh-ee audit_logs / DSH approval/session 事件映射
 #
 # 对应 schema: schema/audit-evidence-pack.schema.json (v0.1.0)
-# 事实来源（2026-12-14 取数）：
+# 事实来源（2026-12-14 取数；2026-12-15 复核 dsh-ee main @ 8036b15，2026-11-25）：
 #   - dsh-ee: server/internal/store/audit.go（AuditLog 字段/查询）、server/internal/api/audit.go
 #     （动作清单、GET /api/admin/audit 参数、审计写失败只记日志）、docs/architecture.md §6、
-#     docs/operations.md §7/§12、server/internal/api/local_ext.go（local.call 与弱保证）。
+#     docs/operations.md §7/§12、server/internal/api/local_ext.go（local.call 与弱保证）、
+#     server/internal/api/routes.go:464（GET /api/admin/audit 注册为 prm = requireUser + audit.view）。
 #   - DSH v0.3.0-rc.2: docs/subsystems/approval.md、packages/interaction/user-approval/README.md、
 #     docs/subsystems/session.md、docs/subsystems/persistence.md、docs/subsystems/sandbox.md。
 #
@@ -22,13 +23,17 @@ eeAuditLogs:
     method: "GET"
     path: "/api/admin/audit"
     permission: "audit.view"
+    auth: "dsh-ee main（8036b15，2026-11-25）把 GET /api/admin/audit 注册为 `prm` = `requireUser`（网页会话 cookie `dsh_ee_session`）+ `audit.view`；该路由本身不接受 `Authorization: Bearer`。`--token`/`DSH_EE_TOKEN` 仅用于接受 Bearer 的反代/网关/分支/后续版本，对原版 main 会得到 401。`scripts/audit-export.mjs` 因此同时支持 `--cookie`/`DSH_EE_COOKIE` 与 `--token`/`DSH_EE_TOKEN`，凭据只放请求头、不打印、不落盘。"
     queryParams: ["before", "limit", "action", "actor", "via", "q", "since", "until"]
-    pagination: "按 id 倒序；limit 最大 200；下一页把上一页最后一条的 id 作为 before；since/until 为 RFC 3339（UTC 解析）；响应 {logs:[...]}，无总数字段。"
+    pagination: "按 id 倒序；limit 上限 200（<=0 或 >200 时 store.ListAudit 回落到 50）；下一页把上一页最小的 id 作为 before（按 id 倒序时即最后一条）；since/until 为 RFC 3339（UTC 解析，since 闭、until 开）；响应 {logs:[...]}，无总数字段。"
     caveats:
       - "审计写入失败只写进程 Warn 日志、不影响业务请求；因此 audit_logs 可能不完整，需监控「写审计日志失败」并保留 DB/备份补偿。"
       - "写入时 actor_name/target/ip/client 有字符截断（64/255/64/128 runes），超长内容不保留。"
       - "actor_display_name / actor_department 来自查询时联表 users，属当前值而非事件时点快照。"
       - "审计查询本身不写审计（无「谁查看了审计」记录）。"
+      - "`via` 实际写入值包括 web（网页会话默认）、token、agent、system、cli、client_credentials；旧文档/示例里的 `user` 按兼容别名映射为 web。动作 detail 里的 `via`（如 oidc/npm/feishu/dsh/embed）不是 via 列。"
+      - "`connection.tool` 在源码中记录的是启用/停用连接器工具及其角色范围（connections.go:769，detail={enabled,roles}），不是一次工具调用；映射归 configuration，不再归 tool_execution。"
+      - "认证缺口：若坚持纯 Bearer 自动化，需要 dsh-ee 为审计查询增加令牌认证或在外层网关代为校验会话；本仓不修改 dsh-ee。"
   fields:
     - sourceField: "id"
       type: "int64"
@@ -39,12 +44,12 @@ eeAuditLogs:
       type: "timestamp"
       target: "event.occurredAt, event.recordedAt"
       coverage: "present"
-      rule: "occurredAt=created_at 归一化为 UTC RFC 3339；recordedAt=采集器落盘时间（若同次导出可与 occurredAt 相同）。"
+      rule: "occurredAt=created_at 归一化为 UTC RFC 3339（毫秒精度，丢弃亚毫秒）；recordedAt=采集/导出时间（generatedAt），与源事件时间分开。"
     - sourceField: "actor_id"
       type: "int64 nullable"
       target: "event.principal.id"
       coverage: "present"
-      rule: "actor_id 非空 → principal.id=`user:<actor_id>`、principal.type=user；为空（如 system/cli 匿名）→ 依据 via 设为 system/service 并保留 recordId 关联。"
+      rule: "actor_id 非空 → principal.id=`user:<actor_id>`，principal.type 由 via 决定（web/token→user；agent→agent；system→system；cli/client_credentials→service）；为空时按 via 使用文档化占位：web→unknown/anonymous，token→service:token:<token_id>/service:client:<client>/service:anonymous，agent→agent:token:<id>/agent:client:<client>/agent:anonymous，system→system，cli→service:cli，client_credentials→service:token:<id>。占位符不是已验证身份，必须写入 limitations。"
     - sourceField: "actor_name"
       type: "string"
       target: "event.principal.username"
@@ -64,32 +69,32 @@ eeAuditLogs:
       type: "string"
       target: "event.action.verb, event.action.category"
       coverage: "present"
-      rule: "verb=action 原值（如 auth.login、review.approve、local.call）；category 按 actionCategories 前缀表映射，未命中归 other。"
+      rule: "verb=action 原值（如 auth.login、review.approve、local.call；必须匹配 schema pattern ^[a-z][a-z0-9_.:/-]*$，否则严格失败）；category 按 actionCategories override > 最长前缀映射，未命中归 other 并在 limitations 计数。review.approve/review.reject 与 access/connection.request_(approve|reject) 映射 approval.required=true、approvalId=audit:<id>、decision=approved/rejected、decidedBy=主体现有 id、decidedAt=occurredAt。"
     - sourceField: "target"
       type: "string"
       target: "event.resource.id, event.resource.type"
       coverage: "derived"
-      rule: "resource.id=target（超长/敏感目标按脱敏规则处理）；resource.type 由 action 前缀推导；local.call 的 target 形如 `local:<extension>`，同时拆出 tool.extension 与 tool.name。"
+      rule: "resource.id=target（保留源值；源端已截断到 255 runes）；resource.type 由 action 前缀推导（collector 派生，见 docs/field-mapping.md）；target 为空时省略 resource 并在 limitations 计数，不编造；local.call 的 target 形如 `local:<extension>`，拆出 resource.id=extension、tool.extension、tool.name=`local:<extension>/<tool>`、tool.target=<tool>。"
     - sourceField: "detail"
       type: "JSON object nullable"
       target: "event.parameters.values, event.tool.name, event.result, event.parameters.summary"
       coverage: "present"
-      rule: "仅保留 allowlist 字段（tool、ok、duration_ms、code、version、harness、reported、package、role 等）；不得包含密钥/令牌/密码/完整参数；via=agent 时 detail.tool → tool.name 并把 principal.client 保留到 principal.client；local.call 的 detail={version,tool,ok,duration_ms,reported,code,harness}。"
+      rule: "严格 allowlist（当前：tool, ok, duration_ms, code, version, harness, reported, package, role, roles, enabled, status, via, source, provider, mode, op, count, size, rows）；只复制安全标量/字符串数组，超长/含控制字符/null 一律不复制且计数。其余字段（含 note/reason/title/args/before/after/ids 等自由文本或业务内容）全部丢弃，只在 summary/limitations 记录 kept/dropped 数量，不回显 key 或 value；parameters.redacted 恒为 true、source=platform_record；不计算/不复制原始 args 哈希。via=agent 时 detail.tool → tool.name；local.call 的 detail={version,tool,ok,duration_ms,reported,code?,harness?}，由 ok 推导 result.status、duration_ms→result.durationMs、code→result.errorCode。"
     - sourceField: "ip"
       type: "string"
       target: "event.principal.sourceIp"
       coverage: "present"
       rule: "直连对端为回环/内网时取 X-Forwarded-For 最后一跳；反代配置错误时可能为代理 IP —— 必须在 limitations 披露。可按保留/脱敏策略做 IP 截断或哈希。"
     - sourceField: "via"
-      type: "string (user|token|agent|system|cli)"
+      type: "string (web|token|agent|system|cli|client_credentials; legacy user)"
       target: "event.principal.type, event.principal.authMethod, event.tool.name"
       coverage: "present"
-      rule: "via=user→principal.type=user；token→user/service + authMethod=token；agent→principal.type=agent（detail.tool 填 tool.name）；system→system；cli→service + authMethod=cli（如 admin.recover）。"
+      rule: "web（及旧别名 user）→actor_id 存在则 user，否则 unknown/anonymous；token→actor_id 存在则 user，否则 service + authMethod=token；agent→principal.type=agent + authMethod=token（detail.tool 填 tool.name，actor_id 存在时 id=user:<id>）；system→system；cli→service + authMethod=cli（如 admin.recover）；client_credentials→service（authMethod 不臆造）。仅 auth.* 动作可用 detail.source（local→password、ldap→ldap、oidc→oidc）或 detail.via（oidc/password/ldap/token）推导 authMethod；其余省略。未知/缺失 via → 仅按 actor_id/token_id 回退并在 limitations 计数。"
     - sourceField: "token_id"
       type: "int64 nullable"
       target: "event.principal.tokenId"
       coverage: "present"
-      rule: "仅记录令牌 ID，不记录令牌明文/哈希；为空则省略。"
+      rule: "仅记录令牌数字 ID（String(token_id)，不加前缀），不记录令牌明文/哈希；为空则省略；token/agent 事件缺 token_id 时在 limitations 计数。"
     - sourceField: "client"
       type: "string"
       target: "event.principal.client"
@@ -99,7 +104,7 @@ eeAuditLogs:
       type: "n/a"
       target: "event.result.status"
       coverage: "derived"
-      rule: "audit_logs 无成功/失败列：按 action 命名（auth.login_failed→failure；*_failed/deny/reject→failure/denied）与 detail.ok（local.call 的 ok）推导；无法判定时用 unknown，禁止默认填 success。"
+      rule: "audit_logs 无成功/失败列，result.status 是派生值。顺序：local.call 由 detail.ok（true→success，false→failure，缺失→unknown）；动作名含 failed/failure→failure；含 deny/denied/reject/rejected→denied；显式成功动作（auth.login、auth.password_change、review.approve、access.request_approve、connection.request_approve，源码仅在完成后写审计）→success；含 unavailable→unavailable；含 cancel/cancelled/canceled→cancelled；其余一律 unknown（禁止默认 success）。unknown 必须在 limitations 计数并声明不可当作成功。"
   gaps:
     - "无独立 success/outcome 列（需推导，见上）。"
     - "无 request_id / trace_id，无法把一次业务请求的多个动作串成因果链。"
@@ -107,6 +112,9 @@ eeAuditLogs:
     - "无保留期字段；保留策略由组织在 schema.retention 填写并在外部存储执行。"
     - "无审批/双人批准的结构化 outcome 列（审批动作以 action 名与 detail 表达）。"
     - "审计写入失败仅记日志，可能漏记；local.call 为弱保证（本机进程可不报）。"
+    - "GET /api/admin/audit 在 main 上只认网页会话 cookie + audit.view；纯 Bearer 自动化不可用（401），操作者需从授权审计阅读会话取短时 cookie 或前置网关。"
+    - "actionCategories 是版本快照；新动作会落入 other，需人工复核并更新映射；自由文本 note/reason 不进入证据包，仅保留计数。"
+    - "actor_id 可空（失败登录、system、部分 token/service 动作）；principal 占位符不证明具体操作人，需结合组织流程。"
 dshApprovalEvents:
   source: "DSH 会话日志中的 approval/asked 与 approval/decided（log-only 审计事件对，按 ApprovalRequestId 配对）"
   docRefs: ["dsh-approval", "dsh-approval-limits", "dsh-session", "dsh-persistence", "dsh-export"]
@@ -202,6 +210,9 @@ dshSessionToolEvents:
 collectorSuppliedFields:
   description: "以下 schema 字段不由源记录提供，由采集器/组织策略生成，必须在方法学与 limitations 中披露。"
   fields:
+    - target: "event.resource.type, event.source.component, event.source.productVersion"
+      supplier: "collector"
+      rule: "resource.type 按 action 前缀推导；source.component 按 local.call→api/local、其余→api/admin；productVersion 取 --product-version/env，否则尽力探测 GET /healthz，未知记 unknown 并在 limitations 披露；均为派生元数据。"
     - target: "event.integrity.*, integrity.chain.*, integrity.signature.*"
       supplier: "collector"
       rule: "按 docs/evidence-methodology.md 的 canonical JSON + SHA-256 链 + Ed25519 签名生成；可用 node scripts/verify-pack.mjs 离线校验。"
@@ -324,5 +335,17 @@ actionCategories:
       category: "change_control"
       note: "approval.required=true、decision=rejected。"
     - action: "connection.tool"
-      category: "tool_execution"
-      note: "连接器工具调用可按需归 tool_execution；具体由评估组在 SoA 中固定口径。"
+      category: "configuration"
+      note: "源码 connections.go:769 记录的是启用/停用连接器工具及其角色范围（detail={enabled,roles}），不是工具执行；故归 configuration，不创建 tool 对象。如某部署版本确有以 connection.tool 记调用的行为，请在 SoA 中单列并更新本映射。"
+    - action: "access.request_approve"
+      category: "change_control"
+      note: "访问申请批准决定；approval.required=true、decision=approved。"
+    - action: "access.request_reject"
+      category: "change_control"
+      note: "访问申请驳回决定；approval.required=true、decision=rejected、result=denied。"
+    - action: "connection.request_approve"
+      category: "data_access"
+      note: "连接使用申请批准决定；approval.required=true、decision=approved。"
+    - action: "connection.request_reject"
+      category: "data_access"
+      note: "连接使用申请驳回决定；approval.required=true、decision=rejected、result=denied。"

@@ -1,6 +1,6 @@
 # 企业审计证据方法学（取证 · 完整性 · 保留 · 导出）
 
-> 2026-12-15｜配套：[audit-evidence-pack.schema.json](../schema/audit-evidence-pack.schema.json)、[source-field-mapping.yaml](../schema/source-field-mapping.yaml)、[field-mapping.md](field-mapping.md)、[../examples/synthetic-evidence-pack.json](../examples/synthetic-evidence-pack.json)、[../scripts/verify-pack.mjs](../scripts/verify-pack.mjs)
+> 2026-12-15｜配套：[audit-evidence-pack.schema.json](../schema/audit-evidence-pack.schema.json)、[source-field-mapping.yaml](../schema/source-field-mapping.yaml)、[field-mapping.md](field-mapping.md)、[audit-export.md](audit-export.md)、[../scripts/audit-export.mjs](../scripts/audit-export.mjs)、[../examples/synthetic-evidence-pack.json](../examples/synthetic-evidence-pack.json)、[../scripts/verify-pack.mjs](../scripts/verify-pack.mjs)
 > **边界**：本方法学只定义模板、证据清单与可复算方法；不采集客户数据、不做认证结论；示例全为合成数据；不修改真实 `~/.dsh` 或 DSH 源码。
 > 适用控制：等保 8.1.4.3 / 8.1.4.7 / 8.1.5.2 / 8.1.5.4 / 8.1.10.12；ISO 27001:2022 A.5.28 / A.5.33 / A.8.15 / A.8.16；SOC 2 CC7.2 / CC7.3 / CC7.4。见 [../mapping/control-mapping.yaml](../mapping/control-mapping.yaml) 的 AUD-01…AUD-06、OPS-02。
 
@@ -39,16 +39,19 @@
 
 ### 3.1 建议的采集命令模板
 
+> 推荐直接用 `scripts/audit-export.mjs`（严格映射 + 分页 + 脱敏 + 链/签名 + 自校验；见 [audit-export.md](audit-export.md)）。原版 dsh-ee main 的 `GET /api/admin/audit` 只认网页会话 cookie（`dsh_ee_session`）+ `audit.view`，不接受 Bearer；下面的手工模板按 cookie 给出。
+
 ```bash
-# ---- 0) 准备（示例；令牌从安全处读取，禁止写入命令历史/日志/仓库）----
+# ---- 0) 准备（示例；cookie/令牌从安全处读取，禁止写入命令历史/日志/仓库）----
 export OUT="./evidence-$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$OUT/raw" "$OUT/normalized"
 # SINCE/UNTIL 为 UTC RFC 3339，例如 2026-12-14T00:00:00Z
-: "${DSH_EE_BASE:?}"; : "${DSH_EE_TOKEN:?}"; : "${SINCE:?}"; : "${UNTIL:?}"
+: "${DSH_EE_BASE:?}"; : "${DSH_EE_COOKIE:?}"; : "${SINCE:?}"; : "${UNTIL:?}"
 
 # ---- 1) dsh-ee 审计分页拉取（limit=200，before=上一页最后一行 id）----
-# 说明：以下为模板，按环境替换 jq/curl；生产建议用脚本记录每页 sha256 与条数。
-curl -fsS -H "Authorization: Bearer $DSH_EE_TOKEN" \
+# 说明：以下为模板，按环境替换 jq/curl；生产建议用 scripts/audit-export.mjs 或脚本记录每页 sha256 与条数。
+# 原版 main：cookie 认证（值形如 dsh_ee_session=...）；仅当网关/分支接受 Bearer 时才改用 Authorization 头。
+curl -fsS -H "Cookie: $DSH_EE_COOKIE" \
   "$DSH_EE_BASE/api/admin/audit?since=$SINCE&until=$UNTIL&limit=200" \
   -o "$OUT/raw/audit-page-001.json"
 # 下一页：取 logs 最后一条的 id 作为 before，重复直到返回空/不足 200 条。
@@ -56,7 +59,7 @@ curl -fsS -H "Authorization: Bearer $DSH_EE_TOKEN" \
 # ---- 2) 采集辅助证据（时点快照）----
 curl -fsS "$DSH_EE_BASE/readyz" -o "$OUT/raw/readyz.json"
 dsh-ee version > "$OUT/raw/dsh-ee-version.txt" 2>&1 || true
-curl -fsS -H "Authorization: Bearer $DSH_EE_TOKEN" "$DSH_EE_BASE/api/admin/audit?limit=1" \
+curl -fsS -H "Cookie: $DSH_EE_COOKIE" "$DSH_EE_BASE/api/admin/audit?limit=1" \
   | sha256sum | tee "$OUT/raw/audit-api-probe.sha256"
 
 # ---- 3) DSH 单会话导出（逐个会话；记录 sha256）----
@@ -67,7 +70,7 @@ curl -fsS -H "Authorization: Bearer $DSH_EE_TOKEN" "$DSH_EE_BASE/api/admin/audit
 ( cd "$OUT/raw" && sha256sum * > SHA256SUMS.raw )
 ```
 
-> 采集期间尽量缩短窗口、避免高并发写入；如不能停机，记录采集起止时间并在 `limitations` 说明窗口内可能变化。`GET /api/admin/audit` 按 `id` 倒序分页，跨页去重以 `id` 为准。
+> 采集期间尽量缩短窗口、避免高并发写入；如不能停机，记录采集起止时间并在 `limitations` 说明窗口内可能变化。`GET /api/admin/audit` 按 `id` 倒序分页，跨页去重以 `id` 为准；`scripts/audit-export.mjs` 会自动拒绝重定向、检测重复 id/分页停滞，并用明确退出码区分 401/403（3）、空结果（4）、超时/网络（5）与其它 API/协议错误（6）。
 
 ## 4. 规范化与脱敏
 
@@ -160,7 +163,7 @@ audit-evidence-pack/
 └── SHA256SUMS         # sha256sum -c SHA256SUMS（覆盖上述文件）
 ```
 
-- 打包格式：`tar.gz`/`zip`/目录；编码 UTF-8；当前示例不压缩（`compression=gzip` 表示打包时 gzip，仓库内为目录形态）；生产按 `export` 字段与组织规范执行。
+- 打包格式：`tar.gz`/`zip`/目录；编码 UTF-8。`scripts/audit-export.mjs` 直接写目录，因此如实声明 `packageFormat=directory`、`compression=none`（不谎称已打 tar.gz/zip）；手工示例包可按组织规范打包并保持 `export.files`/`SHA256SUMS` 一致。生产按 `export` 字段与组织规范执行。
 - 导出不可变：生成后只读复制；如需修订，另发新版本包（新 `packId`/`generatedAt`），不得改旧包。
 - **SIEM/OTel 映射（参考）**：`eventId`→事件 ID；`occurredAt`→`time`；`principal`→actor/主体；`action.verb/category`→activity/action；`resource`→object；`result.status`→outcome；`source`→产品/版本/记录引用；`approval`→审批字段；`integrity`→完整性扩展字段。外发时按 SIEM 字段做映射配置，不改变证据包原文。
 - DSH 自身有 OTel 导出接缝，但**不是**组织级审计外发；dsh-ee 无 syslog/webhook（`audit/deliver` 未实现），本方法学的导出为外部补偿。
@@ -168,6 +171,7 @@ audit-evidence-pack/
 ## 8. 质量检查与抽样
 
 - [ ] 时间窗、时区（UTC）、采集起止、源版本、采集人、授权单号齐全；
+- [ ] 若用 `scripts/audit-export.mjs`：退出码为 0、`verify-pack` 为 VALID、输出目录不含 cookie/token/私钥；非零退出码（3 认证、4 空结果、5 网络/超时、6 上游/协议）已按 [audit-export.md](audit-export.md) 处理并记录；
 - [ ] 分页无缺页/重复（按 id 去重；首尾 id 与条数记录）；与 `/admin/audit` 抽样核对；
 - [ ] DSH 会话导出可打开、`approval/asked` 与 `decided` 成对（按 `approvalId`），与 `callId` 工具调用关联；
 - [ ] 脱敏扫描 0 命中；无客户数据/真实密钥；`parameters.redacted` 与 `export.redaction` 一致；
