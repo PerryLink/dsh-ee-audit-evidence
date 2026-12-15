@@ -28,4 +28,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: npm publish --access public --provenance
+      - name: Check npm package existence
+        id: npm_exists
+        run: |
+          set -euo pipefail
+          name="$(node -p "require('./package.json').name")"
+          if npm view "$name" version >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::npm package $name does not exist yet; skipping publish. Bootstrap it once and configure Trusted Publishing."
+          fi
+      - if: steps.npm_exists.outputs.exists == 'true'
+        run: npm publish --access public --provenance
