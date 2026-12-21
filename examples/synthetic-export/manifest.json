@@ -100,10 +100,10 @@
     "signature": {
       "alg": "Ed25519",
       "keyId": "lab-ephemeral-2026-12-14",
-      "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAoiB/kjUDsh4oE1TaIfAZhl7Cafb8vnunLifUkKcgIYg=\n-----END PUBLIC KEY-----\n",
+      "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAye3HHmC41AC5CjACHK7DM7x1QbM+AHBVbPdF4Xci6yg=\n-----END PUBLIC KEY-----\n",
       "signedAt": "2026-12-14T06:10:00Z",
       "payload": "canonicalJson(pack without integrity.signature.value)",
-      "value": "CE75lVkWzM5CVIqbathYglH1DX1XO1/sFAFqFdpBMf+TQI5ZO5UGg5YK+/mJEqY7QH2gXdz3pyCdCk+xbpQeAQ=="
+      "value": "ZJXjQVETxIpQaTLB29/T8PEU24JJusLDpANu5obzpbW9I1P3j5vQUCOMmkkghTtAufkLpMyTfxps+23ZK1ZiDQ=="
     },
     "verification": {
       "command": "node scripts/verify-pack.mjs examples/synthetic-evidence-pack.json",

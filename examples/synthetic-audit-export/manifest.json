@@ -102,10 +102,10 @@
     "signature": {
       "alg": "Ed25519",
       "keyId": "lab-ephemeral-2026-12-14",
-      "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA5/6N2//L56M8NkQGyHW9NICXKhFeezqJsVyuqDs12ag=\n-----END PUBLIC KEY-----\n",
+      "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAQwmUSwARVSMajDZLFKFTIwO8UmFY8OoIjsaj4hkURe8=\n-----END PUBLIC KEY-----\n",
       "signedAt": "2026-12-14T06:10:00Z",
       "payload": "canonicalJson(pack without integrity.signature.value)",
-      "value": "NRoDP9j0vojdioGY8q6eHc6scjWo+gcEmCXszN2n6fwe9U+UgpFsJjGGZoePTNQyYpW+HVdAPDs7HQB5VlYACA=="
+      "value": "7p8VxnQdm0rbN8OqS849b/3yHDcfKFn+wjVaPzDtdwlj3TkMPnCJUm8YalieQOJfD0d/FFhnpuZencPsY3qfAQ=="
     },
     "verification": {
       "command": "node scripts/verify-pack.mjs examples/synthetic-audit-export/manifest.json",

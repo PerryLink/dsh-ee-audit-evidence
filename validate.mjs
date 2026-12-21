@@ -629,7 +629,7 @@ section('package.json', () => {
     return
   }
   need(pkg.type === 'module', 'package.json type must be "module"')
-  need(pkg.engines?.node === '>=22', 'package.json engines.node should be ">=22"')
+  need(pkg.engines?.node === '>=24.9.0 <25', 'package.json engines.node should be ">=24.9.0 <25"')
   for (const script of ['validate', 'test', 'verify', 'verify:export', 'verify:audit-export', 'export:audit', 'build:audit-example']) {
     need(typeof pkg.scripts?.[script] === 'string' && pkg.scripts[script].length > 0, `package.json scripts.${script} missing`)
   }
