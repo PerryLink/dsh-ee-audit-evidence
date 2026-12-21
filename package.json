@@ -1,6 +1,6 @@
 {
   "name": "dsh-ee-audit-evidence",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": false,
   "description": "DSH/dsh-ee audit evidence MVP: executable audit export CLI (GET /api/admin/audit -> signed evidence pack), schema, 等保三级/ISO 27001/SOC 2 control mapping, LTS policy, validator and tests. Synthetic examples only; not a certification.",
   "type": "module",
