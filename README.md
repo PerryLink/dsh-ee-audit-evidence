@@ -9,6 +9,10 @@
 > **一句话**：把 dsh-ee 的 `audit_logs` 与 DSH 的 `approval/*`/会话事件，做成**可映射、可校验、可保留、可交付**的审计证据包；并给出 0.3.x 的 **LTS 版本基线 / CVE 回补 / 签名离线包 / 升级演练 / 回滚** 可执行策略。
 > **边界**：模板/证据清单/方法学；**不采集客户数据**（示例全为合成数据）、**不构成认证结论**、不发布/不 push、不修改 `/home/yy/deepseek-harness` 或真实 `~/.dsh`。
 
+<!-- automd:npm-downloads -->
+> npm 累计下载量：**330**（2026-12-21 至 2026-12-21，[官方 API 核验](https://api.npmjs.org/downloads/point/2026-12-21:2026-12-21/dsh-ee-audit-evidence)；npm 官方口径，含 CI/镜像/爬虫）
+<!-- /automd:npm-downloads -->
+
 ## 0. 交付物一览（验收对照）
 
 | 要求 | 交付物 | 状态 |
